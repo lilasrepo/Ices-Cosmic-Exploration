@@ -12,108 +12,89 @@ namespace ICE.Scheduler.Tasks
     {
         public static void Enqueue()
         {
-            if (PlayerHelper.AnyNeedsRepair(Char_Info.RepairPercent) && Char_Info.RepairAllGear)
+            if (PlayerHelper.NeedsRepair(C.RepairPercent))
             {
-                P.TaskManager.EnqueueMulti
-                (
-                    new(OpenSelfRepair, "Opening the self repair window"),
-                    new(SelfRepair_All, "Executing the self repair"),
-                    new(CloseRepair, "Closing Self Repair"),
-                    new(() => SchedulerMain.State = IceState.GrabMission)
-                );
-            }
-            else if (PlayerHelper.NeedsRepair(Char_Info.RepairPercent))
-            {
-                var currentJob = (uint)Player.Job;
+                var currentJob = Player.JobId;
 
-                P.TaskManager.EnqueueMulti
-                (
-                    new(OpenSelfRepair, "Opening the self repair window"),
-                    new(SelfRepair, "Executing the self repair"),
-                    new(CloseRepair, "Closing Self Repair"),
-                    new(() =>  SchedulerMain.State = IceState.GrabMission)
-                );
+                if ((C.SelfRepairGather && CosmicHelper.GatheringJobList.Contains(currentJob)) || (C.SelfRepairCrafter && CosmicHelper.CrafterJobList.Contains(currentJob)))
+                {
+                    P.TaskManager.EnqueueMulti
+                    (
+                        new(OpenSelfRepair, "Opening the self repair window"),
+                        new(SelfRepair, "Executing the self repair"),
+                        new(CloseRepair, "Closing Self Repair")
+                    );
+                }
+                P.TaskManager.Enqueue(() =>  SchedulerMain.State = IceState.GrabMission);
             }
         }
         public static unsafe bool? HubCheck()
         {
-            string tag = "[Hub Return]";
-
-            if (!C.UseHubReturn)
+            Vector2 HubCenter = Vector2.Zero;
+            if (PlayerHelper.IsInPhaenna())
             {
-                IceLogging.Info("We were told we didn't wanna hub return, so we gonna respec this");
-                return true;
+                HubCenter = new Vector2(340.0f, -420.0f);
             }
 
-            if (C.AvoidStellarReturn && !C.AvoidStellarReturnExceptHub)
+            Vector2 PlayerPos = new Vector2(Player.Position.Z, Player.Position.Z);
+
+            if (Player.DistanceTo(HubCenter) < 45)
             {
-                IceLogging.Info("Stellar Return is fully disabled, walking to hub instead", tag);
+                IceLogging.Info("Player is in the range of the main hub area right now", "[Vendor Repair Check]");
                 return true;
-            }
-
-            if (CosmicMoonRegistry.TryGetHubCenter(Player.Territory.RowId, out var HubCenter))
-            {
-                Vector3 PlayerPos = Player.Position;
-
-                if (Player.DistanceTo(HubCenter) < C.HubReturn_Distance)
-                {
-                    if (PlayerHelper.IsScreenReady())
-                    {
-                        IceLogging.Info("Player is in the range of the main hub area right now", tag);
-                        return true;
-                    }
-                    else
-                    {
-                        if (EzThrottler.Throttle("Waiting for screen to be ready", 2000))
-                            IceLogging.Verbose("Waiting for screen to be ready", tag);
-                    }
-                }
-                else
-                {
-                    //Not within the vicinity of the hub area, time to return
-                    if (!Player.IsBusy)
-                    {
-                        if (EzThrottler.Throttle("Returning back to the moon base"))
-                            ActionManager.Instance()->UseAction(ActionType.GeneralAction, 26);
-                    }
-                }
-
-                return false;
             }
             else
             {
-                IceLogging.Error($"HEY. WE'RE MISSING THE HUB. THIS ISN'T GOOD. PLEASE ICE FIX THIS <3\n" +
-                    $"From: Past Ice.", tag);
-                SchedulerMain.State = IceState.Idle;
-                P.TaskManager.Tasks.Clear();
-                return true;
-            }
-        }
-        public static bool? Repair_PathTo()
-        {
-            string handle = "[Task_Repair: PathTo]";
-
-            var zoneId = Player.Territory;
-
-            if (NpcData.TryGetNpc(Player.Territory.RowId, NpcData.NpcType.Repair, out var npcEntry))
-            {
-                Vector3 randomPos = NpcData.GetRandomPointInCircle(npcEntry.Location_Circle, 0.5f);
-                if (!Task_NavmeshMove.Task_NavTo(randomPos, distance: 5, npcLoc: npcEntry.Location_Npc).Value)
+                //Not within the vicinity of the hub area, time to return
+                if (!Player.IsBusy)
                 {
-                    if (EzThrottler.Throttle("Repair move message", 1000))
-                        IceLogging.Verbose($"Pathing to repair NPC. Current distance: {Player.DistanceTo(npcEntry.Location_Npc)}", handle);
+                    if (EzThrottler.Throttle("Returning back to the moon base"))
+                        ActionManager.Instance()->UseAction(ActionType.GeneralAction, 26);
+                }
+            }
+
+            return false;
+        }
+        public static unsafe bool? PathToRepair()
+        {
+            var zoneId = Player.Territory;
+            var npcEntry = NpcData.MoonNpcs[zoneId].Where(x => x.type == NpcData.NpcType.Repair).FirstOrDefault();
+
+            if (EzThrottler.Throttle("Log Throttle for repair", 2000))
+            {
+                IceLogging.Debug($"NPC: {npcEntry.Name} | {npcEntry.NpcId} | Zone: {zoneId}");
+            }
+
+            if (Player.DistanceTo(npcEntry.NpcLocation) <= 6.75f)
+            {
+                if (P.Navmesh.IsRunning())
+                {
+                    if (Player.DistanceTo(npcEntry.NpcLocation) < 5)
+                    {
+                        IceLogging.Info("Pathing to NPC has reached the distance thresh, stopping");
+                        P.Navmesh.Stop();
+                        return true;
+                    }
                 }
                 else
                 {
-                    IceLogging.Debug("We're close enough to the repair npc! Continuing on", handle);
+                    IceLogging.Debug($"Distance to the npc is correct, commending repair");
                     return true;
                 }
             }
             else
             {
-                if (EzThrottler.Throttle("Error message: NPC", 5000))
-                    IceLogging.Error("Hey! We don't have this npc coded yet, which means I forgot bout it, could you let me know\n" +
-                                     $"Planet Territory ID: {Player.Territory.RowId}", handle);
+                if (!P.Navmesh.IsRunning())
+                {
+                    if (EzThrottler.Throttle("Pathing to repair NPC"))
+                    {
+                        IceLogging.Debug($"Pathing to: {npcEntry.Name}");
+
+                        Vector3 randomPoint = RandomUtil.GetRandomPointInBounds(npcEntry.Corner1, npcEntry.Corner2, npcEntry.Corner3, npcEntry.Corner4, npcEntry.NpcLocation.Y);
+                        IceLogging.DestinationLogs.Log(randomPoint);
+                        P.Navmesh.PathfindAndMoveTo(randomPoint, false);
+                    }
+                }
             }
 
             return false;
@@ -121,44 +102,31 @@ namespace ICE.Scheduler.Tasks
         public static unsafe bool? RepairAtNpc()
         {
             var zoneId = Player.Territory;
+            var npcEntry = NpcData.MoonNpcs[zoneId].Where(x => x.type == NpcData.NpcType.Repair).FirstOrDefault();
+
             IGameObject? gameObject = null;
-
-            if (NpcData.TryGetNpc(Player.Territory.RowId, NpcData.NpcType.Repair, out var npcEntry))
-            {
-                Utils.TryGetObjectByDataId(npcEntry.NpcId, out gameObject);
-            }
-
+            Utils.TryGetObjectByDataId(npcEntry.NpcId, out gameObject);
             var currentTarget = Svc.Targets.Target;
-            var repairAmount = Char_Info.RepairPercent;
+            var repairAmount = C.RepairPercent;
 
-            IceLogging.Debug($"{!PlayerHelper.NeedsRepair(99.9f)} | {!(PlayerHelper.AnyNeedsRepair(99.9f) && Char_Info.RepairAllGear)}");
-
-            if (!PlayerHelper.NeedsRepair(99.9f) && !(PlayerHelper.AnyNeedsRepair(99.9f) && Char_Info.RepairAllGear))
+            if (!PlayerHelper.NeedsRepair(99.9f))
             {
                 IceLogging.Debug("Repair Complete! Finishing task and closing window");
                 return true;
             }
             else if (GenericHelpers.TryGetAddonMaster<Repair>("Repair", out var repair) && repair.IsAddonReady)
             {
-                if (PlayerHelper.NeedsRepair(repairAmount) || (PlayerHelper.AnyNeedsRepair(99.9f) && Char_Info.RepairAllGear))
+                if (PlayerHelper.NeedsRepair(repairAmount))
                 {
                     if (GenericHelpers.TryGetAddonMaster<SelectYesno>("SelectYesno", out var Yesno) && Yesno.IsAddonReady)
                     {
                         if (FrameThrottler.Throttle("Saying yes to the gil"))
                             Yesno.Yes();
                     }
-                    else if (EzThrottler.Throttle("Sending Repair Request", 2000))
+                    else if (EzThrottler.Throttle("Firing off repair request", 300))
                     {
-                        if (C.RepairAllGear)
-                        {
-                            IceLogging.Debug("Firing off callbacl to repair all", "Self Repair Task: All");
-                            GenericHandlers.FireCallback("Repair", true, 1);
-                        }
-                        else
-                        {
-                            IceLogging.Debug("Repair Callback", "[Self Repair Task]");
-                            repair.RepairAll();
-                        }
+                        IceLogging.Debug("Repair Callback", "[Self Repair Task]");
+                        repair.RepairAll();
                     }
                 }
             }
@@ -181,16 +149,8 @@ namespace ICE.Scheduler.Tasks
 
             return false;
         }
-        public unsafe static bool? OpenSelfRepair()
+        public unsafe static bool OpenSelfRepair()
         {
-            if (C.Stop_DarkMatter && PlayerHelper.GetItemCount(Utils.DarkMatter_8Id, out var dmCount) && dmCount < Char_Info.Minimum_DarkMatter)
-            {
-                IceLogging.ChatInfo("We've ran below the amount of dark matter we want to have, and we can't repair. So we're just hard stopping", "[I.C.E.] Task: Self Repair");
-                SchedulerMain.State = IceState.Idle;
-                P.TaskManager.Tasks.Clear();
-                return true;
-            }
-
             if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("Repair", out var x) && GenericHelpers.IsAddonReady(x))
             {
                 return true;
@@ -200,9 +160,9 @@ namespace ICE.Scheduler.Tasks
                 ActionManager.Instance()->UseAction(ActionType.GeneralAction, 6);
             return false;
         }
-        public unsafe static bool? SelfRepair()
+        public unsafe static bool SelfRepair()
         {
-            if (!PlayerHelper.NeedsRepair(Char_Info.RepairPercent))
+            if (!PlayerHelper.NeedsRepair(C.RepairPercent))
             {
                 return true;
             }
@@ -232,57 +192,7 @@ namespace ICE.Scheduler.Tasks
             }
             return false;
         }
-        public unsafe static bool? SelfRepair_All()
-        {
-            string tag = "Self Repair: All";
-
-            if (!PlayerHelper.AnyNeedsRepair(Char_Info.RepairPercent))
-            {
-                if (Svc.Condition[ConditionFlag.Occupied39])
-                {
-                    if (EzThrottler.Throttle("Waiting for repair"))
-                        IceLogging.Verbose("Waiting for us to finish repairs", tag);
-
-                    return false;
-                }
-                else
-                {
-                    IceLogging.Debug("All gear has been repaired, continuing", tag);
-                    return true;
-                }
-            }
-            else if (Svc.Condition[ConditionFlag.Mounted])
-            {
-                if (EzThrottler.Throttle("Attempting to dismount for repairing"))
-                {
-                    IceLogging.Debug("Dismounting for self repair", tag);
-                    ActionManager.Instance()->UseAction(ActionType.GeneralAction, 9);
-                }
-            }
-            else if (Svc.Condition[ConditionFlag.Occupied39])
-            {
-                if (EzThrottler.Throttle("Waiting for repair"))
-                    IceLogging.Verbose("Waiting for us to finish repairs", tag);
-            }
-            else if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("SelectYesno", out var addon) && GenericHelpers.IsAddonReady(addon))
-            {
-                if (FrameThrottler.Throttle("SelectYesnoThrottle", 300))
-                {
-                    IceLogging.Debug("SelectYesno Callback", tag);
-                    ECommons.Automation.Callback.Fire(addon, true, 0);
-                }
-            }
-            else if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("Repair", out var addon2) && GenericHelpers.IsAddonReady(addon2))
-            {
-                if (FrameThrottler.Throttle("Firing off repair request", 300))
-                {
-                    IceLogging.Debug("Repair Callback", tag);
-                    ECommons.Automation.Callback.Fire(addon2, true, 1);
-                }
-            }
-            return false;
-        }
-        public unsafe static bool? CloseRepair()
+        public unsafe static bool CloseRepair()
         {
             if (GenericHelpers.TryGetAddonMaster<SelectYesno>("SelectYesno", out var Yesno) && Yesno.IsAddonReady)
             {
@@ -291,7 +201,6 @@ namespace ICE.Scheduler.Tasks
                     ECommons.Automation.Callback.Fire(Yesno.Base, true, -1);
                 }
             }
-            // else if (GenericHelpers.TryGetAddonMaster<>)
             else if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("Repair", out var repairWindow))
             {
                 if (GenericHelpers.IsAddonReady(repairWindow))
@@ -310,7 +219,5 @@ namespace ICE.Scheduler.Tasks
 
             return false;
         }
-
-
     }
 }

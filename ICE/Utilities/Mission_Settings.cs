@@ -1,4 +1,9 @@
-﻿using System.Collections.Generic;
+﻿using ICE.Config;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 
 namespace ICE.Utilities
 {
@@ -6,19 +11,16 @@ namespace ICE.Utilities
     {
         // States that get set in the main Ui
         internal static bool StopAfterCurrent = false;
-        internal static uint previousAbandonRank = 0;
-
-        internal static ModeSelect Mode = ModeSelect.Standard;
-        internal static uint SelectedJob = 8;
+        internal static uint previouslyAbandoned = 0;
 
         // Gather Specifics
         internal static Vector2 previousMap = Vector2.Zero;
-        internal static uint previousRouteId = 0;
         internal static int nodeCounter = 0;
         internal static int nodeTotal = 0;
-        
         internal static uint item_collectableId = 0;
-        internal static uint Collectable_BuffCount = 0;
+        internal static int CollectableStep = 0;
+        internal static int NextCollectableStep = 0;
+        internal static int SelectedRotation = 0;
 
         internal static Dictionary<string, uint> SkillUseAmount { get; set; } = new()
         {
@@ -39,6 +41,7 @@ namespace ICE.Utilities
         internal static bool Abandon = false;
         internal static bool AnimationLockAbandonState = false;
         internal static uint PossiblyStuck = 0;
+        internal static uint StartJob = 0;
 
         internal static Vector3? NearestCollectionPoint = null;
 
@@ -51,10 +54,12 @@ namespace ICE.Utilities
         }
         internal static void ResetCollectableState()
         {
+            CollectableStep = 0;
+            NextCollectableStep = 0;
             item_collectableId = 0;
         }
 
-        public static Dictionary<uint, int> missionApperenceCount = new Dictionary<uint, int>();
+        public static Dictionary<uint, int> missionAppearanceCounts = new Dictionary<uint, int>();
         public static int rerollThreshold = 3;
     }
 }

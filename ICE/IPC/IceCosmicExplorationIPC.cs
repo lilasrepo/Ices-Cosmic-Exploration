@@ -10,25 +10,12 @@ namespace ICE.IPC;
 
 public class IceCosmicExplorationIPC
 {
-    public IceCosmicExplorationIPC()
-    {
-        EzIPC.Init(this);
-    }
+    public IceCosmicExplorationIPC() => EzIPC.Init(this);
 
 
-    [EzIPC] public bool IsRunning()
-    {
-        return SchedulerMain.State != IceState.Idle;
-    }
-    [EzIPC] public void Enable()
-    {
-        SchedulerMain.EnablePlugin();
-    }
-    [EzIPC] public void Disable()
-    {
-        IceLogging.Info("We were told to stop via IPC");
-        SchedulerMain.DisablePlugin();
-    }
+    [EzIPC] public bool IsRunning() => SchedulerMain.State != IceState.Idle;
+    [EzIPC] public void Enable() => SchedulerMain.EnablePlugin();
+    [EzIPC] public void Disable() => SchedulerMain.DisablePlugin();
     /// <summary>
     /// Adds the following missions to your mission list
     /// </summary>
@@ -123,11 +110,11 @@ public class IceCosmicExplorationIPC
         IceLogging.Info($"Setting: {config}, state: {state}");
         switch (config)
         {
-            case "OnlyGrabMission": C.OnlyGrabMission_Debug = state; break;
+            case "OnlyGrabMission": C.OnlyGrabMission = state; break;
             case "StopAfterCurrent": Mission_Settings.StopAfterCurrent = state; break;
             case "StopOnceHitCosmoCredits": C.StopOnceHitCosmoCredits = state; break;
             case "StopOnceHitLunarCredits": C.StopOnceHitLunarCredits = state; break;
-            case "XPRelicGrind": C.SelectedMode = ModeSelect.RelicMode; break;
+            case "XPRelicGrind": C.XPRelicGrind = state; break;
             default: return;
         }
         C.Save();

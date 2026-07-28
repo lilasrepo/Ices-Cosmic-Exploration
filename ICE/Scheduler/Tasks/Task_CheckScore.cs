@@ -1,9 +1,13 @@
 ﻿using Dalamud.Game.ClientState.Conditions;
 using ECommons.GameHelpers;
-using FFXIVClientStructs.FFXIV.Client.Game.WKS;
+using ICE.Config;
 using ICE.Utilities.Cosmic_Helper;
+using ICE.Utilities.GatheringHelper;
+using Lumina.Excel.Sheets;
+using System.Reflection;
+using YamlDotNet.Core.Tokens;
+using static Dalamud.Interface.Utility.Raii.ImRaii;
 using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
-using MissionRank = FFXIVClientStructs.FFXIV.Client.Game.WKS.WKSMissionModule.MissionRank;
 
 namespace ICE.Scheduler.Tasks
 {
@@ -16,23 +20,23 @@ namespace ICE.Scheduler.Tasks
 
             var jobs = mission.Jobs;
 
-            if (CosmicHelper.CrafterJobList.Any(x => jobs.Contains(x)) && CosmicHelper.GatheringJobList.Any(x => jobs.Contains(x)))
+            if (CosmicHelper.CrafterJobList.Overlaps(jobs) && CosmicHelper.GatheringJobList.Overlaps(jobs))
             {
                 P.TaskManager.Enqueue(() => DualClass(), "Checking dual class score");
                 P.TaskManager.Enqueue(() => SchedulerMain.State = IceState.DualClass, "Setting state to dual class");
             }
-            else if (CosmicHelper.CrafterJobList.Any(x => jobs.Contains(x)))
+            else if (CosmicHelper.CrafterJobList.Overlaps(jobs))
             {
                 IceLogging.Info("Currently on a crafting job, checking for crafting scoring", "Task: Score Check");
                 P.TaskManager.Enqueue(() => SchedulerMain.State = IceState.Craft);
-                P.TaskManager.Enqueue(() => Craft_V2(), "Checking for crafting score mission");
+                P.TaskManager.Enqueue(() => Crafts(), "Checking for crafting score mission");
             }
-            else if (CosmicHelper.GatheringJobList.Any(x => jobs.Contains(x)))
+            else if (CosmicHelper.GatheringJobList.Overlaps(jobs))
             {
-                var jobId = Player.Job;
+                var jobId = Player.JobId;
 
                 IceLogging.Info($"Currently on a gathering job {jobId}");
-                if (jobId == (Job)18)
+                if (jobId == 18)
                 {
                     P.TaskManager.Enqueue(() => SchedulerMain.State = IceState.Fish);
                     P.TaskManager.Enqueue(() => Fish(), "Checking fishing missions for score");
@@ -40,502 +44,867 @@ namespace ICE.Scheduler.Tasks
                 else
                 {
                     P.TaskManager.Enqueue(() => SchedulerMain.State = IceState.Gather);
-                    P.TaskManager.Enqueue(() => Gather_V2(), "Checking the gathering score");
+                    P.TaskManager.Enqueue(() => Gather(), "Checking the gathering score");
                 }
             }
         }
 
         public static unsafe bool? Fish()
         {
-            string tag = "[Task_Check Score: Fish]";
-            var currentMission = CosmicHelper.CurrentLunarMission;
+            string handle = "[Score Check: Fish]";
 
-            if (EzThrottler.Throttle("Fish Score Check Throttle"))
-                IceLogging.Verbose($"Score check for fish was initialized. Checking for minimum requirements: [{currentMission}]", tag);
+            static bool MinRequirementsMet(uint id, WKSMissionInfomation missionInfo)
+            {
+                string tag = "[Fishing Score | Minimum Fish Caught]";
+                if (GatheringUtil.FishingPreset.TryGetValue(id, out var fishingInfo) && CosmicHelper.SheetMissionDict.TryGetValue(id, out var missionEntry))
+                {
+                    if (fishingInfo.AmountRequired == 0 && !missionEntry.Attributes.HasFlag(MissionAttributes.Critical))
+                    {
+                        IceLogging.Debug("We're in a mission where score is the only importants. Checking to see if we meet the minimum score thresh", tag);
+                        var currentScore = missionInfo.CurrentScore;
+                        if (currentScore >= missionEntry.BronzeScore)
+                        {
+                            IceLogging.Info($"We've met the bronze scoring threshold. Current Score: {currentScore} | Bronze Score Requirement: {missionEntry.BronzeScore}", tag);
+                            return true;
+                        }
+                        else
+                        {
+                            IceLogging.Info($"We're missing score currently to be able to turn in. Current Score: {currentScore} | Bronze Score Requirement: {missionEntry.BronzeScore}", tag);
+                            return false;
+                        }
+                    }
+                    else if (fishingInfo.UniqueFish)
+                    {
+                        IceLogging.Debug("We're in a mission where we need to gather a certain amount of *-unique-* fish", tag);
+                        var requiredAmount = fishingInfo.AmountRequired;
+                        var currentAmount = 0;
+                        IceLogging.Debug($"Require'd amount of unique fish: {requiredAmount}");
+                        foreach (var fishEntry in fishingInfo.RequiredFish)
+                        {
+                            foreach (var fishId in fishEntry.Value)
+                            {
+                                if (PlayerHelper.GetItemCount(fishId, out var fishAmount) && fishAmount > 0)
+                                {
+                                    currentAmount += 1;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (currentAmount >= requiredAmount)
+                        {
+                            IceLogging.Info("We've met the minimum threshold to complete the mission!", tag);
+                            return true;
+                        }
+                        else
+                        {
+                            IceLogging.Info($"We're still missing fish. Current count: {currentAmount} | Need: {requiredAmount}");
+                            return false;
+                        }
+                    }
+                    else
+                    {
+                        IceLogging.Debug("We're in a mission where we need a certain amount of fish... so we're going to be checking that");
+                        var requiredAmount = fishingInfo.AmountRequired;
+                        var currentAmount = 0;
+                        IceLogging.Debug($"Require'd amount of fish: {requiredAmount}");
+                        foreach (var fishEntry in fishingInfo.RequiredFish)
+                        {
+                            foreach (var fishId in fishEntry.Value)
+                            {
+                                if (PlayerHelper.GetItemCount(fishId, out var fishAmount) && fishAmount > 0)
+                                {
+                                    currentAmount += fishAmount;
+                                    IceLogging.Debug($"New Current Amount: {currentAmount} | Added via {fishId}");
+                                }
+                            }
+                        }
+
+                        if (currentAmount >= requiredAmount)
+                        {
+                            IceLogging.Info($"We've met the minimum fish to get for completion. Current Amount: {currentAmount} | Required Amount: {requiredAmount}", tag);
+                            return true;
+                        }
+                        else
+                        {
+                            IceLogging.Info($"We're still missing fish. Current Amount: {currentAmount} | Required Amount: {requiredAmount}", tag);
+                            return false;
+                        }
+                    }
+                }
+                else
+                {
+                    IceLogging.Info("This... isn't a valid fishing mission? Please give the ID of it/what planet you're currently getting this error on.");
+                    return false;
+                }
+            }
+            static void CheckMedalStatus(uint id, WKSMissionInfomation missionInfo)
+            {
+                CosmicHelper.SheetMissionDict.TryGetValue(id, out var mission);
+                if (mission.Attributes.HasFlag(MissionAttributes.Critical))
+                {
+                    IceLogging.Debug("WE'RE IN A CRITICAL MISSION");
+                    Mission_Settings.TurninState = TurninState.Critical;
+                }
+                else
+                {
+                    IceLogging.Debug("WE'RE NOT IN A CRITICAL MISSION");
+
+                    var currentScore = missionInfo.CurrentScore;
+                    var silverScore = mission.SilverScore;
+                    var goldScore = mission.GoldScore;
+
+                    MedalChecker(currentScore, silverScore, goldScore);
+                }
+            } 
 
             if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>("WKSMissionInfomation", out var missionInfo) && missionInfo.IsAddonReady)
             {
-                if (CosmicHelper.SheetMissionDict.TryGetValue(currentMission, out var sheetInfo))
+                if (missionInfo.Addon->AtkValuesCount > 4) // Really just here to make sure that the addon atkValues are fully loaded...
                 {
-                    var rank = CurrentRank();
-                    var currentScore = CosmicHandler.GetScore();
+                    var id = CosmicHelper.CurrentLunarMission;
 
-                    if (rank == MissionRank.Failed)
+                    if (CosmicHandler.IsMissionTimedOut())
                     {
-                        if (EzThrottler.Throttle("Timed out message"))
-                            IceLogging.Debug("Mission is either timed out, or out of resources. So going to force a turnin", tag);
-                        SchedulerMain.State = IceState.AbandonMission;
-                        P.AutoHook.Ah_State(false);
-                        P.TaskManager.Tasks.Clear();
-                        return true;
-                    }
-                    else if (sheetInfo.IsCritical)
-                    {
-                        IceLogging.Verbose($"We need to check to see if we have the minimum amount of items for the critical, checking now", tag);
-                        foreach (var fishItem in sheetInfo.Gathering_Min)
+                        IceLogging.Info("We've met a timeout state, so we're just going to see if we can turnin... and if not then just abandon");
+                        if (MinRequirementsMet(id, missionInfo))
                         {
-                            if (PlayerHelper.GetItemCount(fishItem.Key, out var amount))
-                            {
-                                if (amount < fishItem.Value)
-                                {
-                                    IceLogging.Debug("We've found a fish that we're still missing!\n" +
-                                        $"ItemID: {fishItem.Key}. We need: {fishItem.Value}. We have: {amount}", tag);
+                            CheckMedalStatus(id, missionInfo);
+                            SchedulerMain.State = IceState.TurninMission;
+                            P.TaskManager.Tasks.Clear();
+                            return true;
+                        }
+                        else
+                        {
+                            SchedulerMain.State = IceState.AbandonMission;
+                            P.TaskManager.Tasks.Clear();
+                            return true;
+                        }
+                    }
 
+                    if (CosmicHelper.SheetMissionDict.TryGetValue(id, out var missionEntry))
+                    {
+                        if (missionEntry.Attributes.HasFlag(MissionAttributes.ScoreTimeRemaining))
+                        {
+                            if (MinRequirementsMet(id, missionInfo))
+                            {
+                                IceLogging.Info("We have enough unique fish to turnin for this mission. Proceeding to the mission turnin", handle);
+                                SchedulerMain.State = IceState.TurninMission;
+                                P.TaskManager.Tasks.Clear();
+
+                                Mission_Settings.TurninState = DetermineTurninState();
+                                return true;
+                            }
+                            else
+                            {
+                                IceLogging.Info("We don't have enough fish for turning in, continuing on with fishing");
+                                return true;
+                            }
+                        }
+                        else
+                        {
+                            IceLogging.Debug("We're not in a mission where it's scored based off of time, so going to check to see if we meet the bronze threshold instead");
+                            if (CosmicHelper.SheetMissionDict.TryGetValue(id, out var mission))
+                            {
+                                var bronzeTurnin = MinRequirementsMet(id, missionInfo);
+                                var shouldTurnin = false;
+
+                                if (bronzeTurnin)
+                                {
+                                    if (mission.Attributes.HasFlag(MissionAttributes.Critical))
+                                    {
+                                        IceLogging.Debug("We're in a critical mission, and we have met the minimul requirements for it. So going to continue on", handle);
+                                        shouldTurnin = true;
+                                    }
+                                    else
+                                    {
+                                        IceLogging.Debug("We've met the minimum bronze threshold, so checking the rest now", handle);
+                                        var currentScore = missionInfo.CurrentScore;
+                                        var bronzeScore = mission.BronzeScore;
+                                        var silverScore = mission.SilverScore;
+                                        var goldScore = mission.GoldScore;
+
+                                        var config = C.MissionConfig[id];
+                                        bool AnyTurnin = config.AutoTurnin;
+                                        bool GoldGoal = goldScore <= currentScore;
+                                        bool SilverGoal = silverScore <= currentScore;
+                                        bool TurninBronze = config.TurninBronze;
+
+                                        if (config.AutoTurnin)
+                                        {
+                                            // AutoTurnin enabled, going to check for gold only since we have materials/time still
+                                            if (GoldGoal)
+                                            {
+                                                IceLogging.Info("Auto turnin was enabled, and hit the max score.", handle);
+                                                shouldTurnin = true;
+                                            }
+                                        }
+                                        else
+                                        {
+                                            if (GoldGoal && config.TurninGold)
+                                            {
+                                                IceLogging.Info("Gold Turnin was enabled, and hit the max score.", handle);
+                                                shouldTurnin = true;
+                                            }
+                                            else if (SilverGoal && config.TurninSilver)
+                                            {
+                                                if (!config.TurninGold) // Check is here, just to make sure we shouldn't still be aiming for gold
+                                                {
+                                                    IceLogging.Info("Silver Turnin was enabled, and you didn't have gold enabled.", handle);
+                                                    shouldTurnin = true;
+                                                }
+                                            }
+                                            else if (config.TurninBronze)
+                                            {
+                                                if (!config.TurninSilver && !config.TurninGold) // Checking to make sure that silver and gold scores both aren't true
+                                                {
+                                                    IceLogging.Info("Silver Turnin was enabled, and you didn't have gold or silver enabled.", handle);
+                                                    shouldTurnin = true;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    IceLogging.Info("We have not met the minimum requirements for turning in in general... so we shall continue");
+                                    return true;
+                                }
+                                if (shouldTurnin)
+                                {
+                                    CheckMedalStatus(id, missionInfo);
+                                    IceLogging.Info("The threshold for scoring was met. Time to turnin", handle);
+                                    SchedulerMain.State = IceState.TurninMission;
+                                    P.TaskManager.Tasks.Clear();
+
+                                    return true;
+                                }
+                                else
+                                {
+                                    IceLogging.Info("Minimum scoring isn't met for your current preset. Continuing on", handle);
                                     return true;
                                 }
                             }
                         }
                     }
-                    else if (rank < MissionRank.Bronze)
+                    else
                     {
-                        if (EzThrottler.Throttle("Bronze Check"))
-                            IceLogging.Debug("We still haven't even met the bronze threshold for turning in, going to just check back", tag);
+                        IceLogging.Error("We're homehow here, which means you've found a mission that doesn't exist?? Please let me know.\n" +
+                                        $"MissionID (allegedly) {id}");
+                        SchedulerMain.State = IceState.Idle;
+                        P.TaskManager.Tasks.Clear();
+                        return true;
+                    }
+                }
+            }
+            else
+            {
+                // Addon wasn't visiable/ready. Opening it up.
+                if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var moonHud))
+                {
+                    if (EzThrottler.Throttle("Opening the moon hud", 1000))
+                    {
+                        moonHud.Mission();
+                        IceLogging.Info("Hud wasn't visible. Opening it", "[Score Check]");
+                    }
+                }
+            }
 
+            return false;
+        }
+
+        public static unsafe bool? Crafts()
+        {
+            string tag = "Check Score: Crafts";
+            IceLogging.Verbose("Checking score progress with crafts", tag);
+            if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>("WKSMissionInfomation", out var missionInfo) && missionInfo.IsAddonReady)
+            {
+                if (missionInfo.Addon->AtkValuesCount > 4) // Really just here to make sure that the addon atkValues are fully loaded...
+                {
+                    if (CosmicHandler.IsMissionTimedOut())
+                    {
+                        IceLogging.Debug("Mission is timed out, attempting to abandon", tag);
+                        SchedulerMain.State = IceState.AbandonMission;
+                        P.TaskManager.Tasks.Clear();
                         return true;
                     }
 
-                    if (EzThrottler.Throttle("Score Check"))
-                        IceLogging.Verbose("We have atleast met the bronze threshold, checking to see where to go from there", tag);
+                    var Id = CosmicHelper.CurrentLunarMission;
+                    // var mission = CosmicHelper.Dict_CosmicMissions[Id];
+                    var mission = CosmicHelper.SheetMissionDict[Id];
+                    bool shouldTurnin = false;
 
-                    if (rank != MissionRank.None || sheetInfo.Attributes.HasFlag(MissionAttributes.Critical))
+                    if (mission.Attributes.HasFlag(MissionAttributes.Critical))
                     {
-                        if (sheetInfo.Attributes.HasFlag(MissionAttributes.Score_TimeRemaining))
+                        if (missionInfo.CriticalScore == 1)
                         {
-                            IceLogging.Debug("We're in a mission where we're just meeting the minimum score. Turning in", tag);
+                            IceLogging.Verbose("We've completed the critical!", tag);
+                            shouldTurnin = true;
+                        }
+                    }
+                    else
+                    {
+                        // First things first, have to check to see if you have enough of the initial crafts/meet the score threshold
+                        foreach (var item in mission.Crafts_Main)
+                        {
+                            var itemId = item.Value.ItemId;
+                            var recipeEntry = item.Value;
+
+                            if (!PlayerHelper.GetItemCount(itemId, out var count) || count < recipeEntry.RequiredAmount)
+                            {
+                                IceLogging.Debug("Found an item that you didn't have the minumim amount of. Continuing on with our task", "[Task_CheckScore: Craft]");
+                                IceLogging.Debug($"RecipeId: {item.Key} | Have: {count} | Expected amount: {recipeEntry.RequiredAmount}");
+                                SchedulerMain.State = IceState.Craft;
+                                return true;
+                            }
+                        }
+
+                        // Next, need to check to see if there is a bronze threshold that is required, and make sure we're hitting it (if there is any)
+
+                        if (mission.BronzeScore != 0 && (missionInfo.CurrentScore <= mission.BronzeScore))
+                        {
+                            IceLogging.Info("Bronze score is recorded at not 0. Which means that it needs a minimum score. \n" +
+                                            $"Current Score: {missionInfo.CurrentScore}\n" +
+                                            $"Minimum Score: {mission.BronzeScore}\n" +
+                                            $"Continuing on with the crafting process");
+                            return true;
+                        }
+                        else
+                        {
+                            var currentScore = missionInfo.CurrentScore;
+                            var bronzeScore = mission.BronzeScore;
+                            var silverScore = mission.SilverScore;
+                            var goldScore = mission.GoldScore;
+
+                            var config = C.MissionConfig[Id];
+                            bool AnyTurnin = config.AutoTurnin;
+                            bool GoldGoal = goldScore <= currentScore;
+                            bool SilverGoal = silverScore <= currentScore;
+                            bool TurninBronze = config.TurninBronze;
+
+                            if (config.AutoTurnin)
+                            {
+                                // AutoTurnin enabled, going to check for gold only since we have materials/time still
+                                if (GoldGoal)
+                                {
+                                    IceLogging.Info("Auto turnin was enabled, and hit the max score.", tag);
+                                    shouldTurnin = true;
+                                }
+                            }
+                            else
+                            {
+                                if (GoldGoal && config.TurninGold)
+                                {
+                                    IceLogging.Info("Gold Turnin was enabled, and hit the max score.", tag);
+                                    shouldTurnin = true;
+                                }
+                                else if (SilverGoal && config.TurninSilver)
+                                {
+                                    if (!config.TurninGold) // Check is here, just to make sure we shouldn't still be aiming for gold
+                                    {
+                                        IceLogging.Info("Silver Turnin was enabled, and you didn't have gold enabled.", "[Craft Scoring]");
+                                        shouldTurnin = true;
+                                    }
+                                }
+                                else if (config.TurninBronze)
+                                {
+                                    if (!config.TurninSilver && !config.TurninGold) // Checking to make sure that silver and gold scores both aren't true
+                                    {
+                                        IceLogging.Info("Silver Turnin was enabled, and you didn't have gold or silver enabled.", "[Craft Scoring]");
+                                        shouldTurnin = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (shouldTurnin)
+                    {
+                        IceLogging.Debug("The threshold for scoring was met. Time to turnin", tag);
+
+                        SchedulerMain.State = IceState.TurninMission;
+                        P.TaskManager.Tasks.Clear();
+
+                        if (mission.Attributes.HasFlag(MissionAttributes.Critical))
+                            Mission_Settings.TurninState = TurninState.Critical;
+                        else
+                        {
+                            var currentScore = missionInfo.CurrentScore;
+                            var silverScore = mission.SilverScore;
+                            var goldScore = mission.GoldScore;
+
+                            MedalChecker(currentScore, silverScore, goldScore);
+                        }
+
+                        return true;
+                    }
+                    else
+                    {
+                        IceLogging.Debug("Minimum scoring isn't met for your current preset. Continuing on", tag);
+                        if (mission.Attributes.HasFlag(MissionAttributes.Critical))
+                            IceLogging.Debug("Critical score is still 0", tag);
+                        else
+                        {
+                            var currentScore = missionInfo.CurrentScore;
+                            var silverScore = mission.SilverScore;
+                            var goldScore = mission.GoldScore;
+
+                            IceLogging.Debug("Still missing score/items...", tag);
+                            foreach (var item in mission.Crafts_Main)
+                            {
+                                var itemId = item.Value.ItemId;
+                                var recipeEntry = item.Value;
+
+                                PlayerHelper.GetItemCount(itemId, out var count);
+                                IceLogging.Debug($"ItemID: {itemId}, current amount: {count}");
+                            }
+                            IceLogging.Debug("Score board: \n" +
+                                             $"Current score: {currentScore}\n" +
+                                             $"Bronze goal: {mission.BronzeScore}" +
+                                             $"Silver goal: {silverScore}\n" +
+                                             $"Gold goal: {goldScore}", tag);
+                        }
+
+                        return true;
+                    }
+                }
+            }
+            else
+            {
+                // Addon wasn't visiable/ready. Opening it up.
+                if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var moonHud))
+                {
+                    if (EzThrottler.Throttle("Opening the moon hud", 1000))
+                    {
+                        moonHud.Mission();
+                        IceLogging.Info("Hud wasn't visible. Opening it", "[Score Check]");
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        public static unsafe bool? Gather()
+        {
+            if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>("WKSMissionInfomation", out var missionInfo) && missionInfo.IsAddonReady)
+            {
+                if (missionInfo.Addon ->AtkValuesCount > 4) // Really just here to make sure that the addon atkValues are fully loaded...
+                {
+                    if (CosmicHandler.IsMissionTimedOut())
+                    {
+                        SchedulerMain.State = IceState.AbandonMission;
+                        P.TaskManager.Tasks.Clear();
+                        return true;
+                    }
+
+                    IceLogging.Debug("Checking score for gathering. . .", "[Check Score: Gather]");
+                    // Hud info should be available. Now time to check the mission status.
+                    var id = CosmicHelper.CurrentLunarMission;
+                    var mission = CosmicHelper.SheetMissionDict[id];
+
+                    if (mission.Attributes.HasFlag(MissionAttributes.Critical))
+                    {
+                        if (missionInfo.CriticalScore == 1)
+                        {
                             SchedulerMain.State = IceState.TurninMission;
                             P.TaskManager.Tasks.Clear();
+
+                            Mission_Settings.TurninState = TurninState.Critical;
 
                             return true;
                         }
                         else
                         {
+                            // Still waiting for it to hit 1. So just returning true
+                            return true;
+                        }
+                    }
+                    else if (mission.Attributes.HasFlag(MissionAttributes.ScoreTimeRemaining))
+                    {
+                        // We're just checking to see if we have all the items for missions that have a score time remaining. 
+                        // These are typically missions that have 6 gather points, and also require a certain amount of items.
+                        foreach (var item in mission.Gathering_Min)
+                        {
+                            if (PlayerHelper.GetItemCount(item.Key, out var count) && count < item.Value)
+                            {
+                                // found an item that is less than what we need. Going back to continue on gathering.
+                                return true;
+                            }
+                        }
+
+                        // if we've gotten here, that means that we actually have all the items. Proceeding to turnin item
+                        SchedulerMain.State = IceState.TurninMission;
+                        P.TaskManager.Tasks.Clear();
+
+                        Mission_Settings.TurninState = DetermineTurninState();
+
+                        return true;
+                    }
+                    else
+                    {
+                        if (mission.Attributes.HasFlag(MissionAttributes.Limited))
+                        {
+                            if (Mission_Settings.nodeTotal >= 7 && !Svc.Condition[ConditionFlag.Gathering])
+                            {
+                                // We've hit the node total, and can't gather anymore. Just going to try and turnin/abandon
+                                SchedulerMain.State = IceState.AbandonMission;
+                                Mission_Settings.nodeTotal = 0;
+                                P.TaskManager.Tasks.Clear();
+                                return true;
+                            }
+                        }
+
+                        var canTurnin = false;
+
+                        // Not retricted by time, but by either score or item's gathered.
+                        if (mission.BronzeScore == 0)
+                        {
+                            // This is a mission that requires a certain amount of each item. Checking that first.
+                            foreach (var item in mission.Gathering_Min)
+                            {
+                                if (PlayerHelper.GetItemCount(item.Key, out var count) && count < item.Value)
+                                {
+                                    // you don't have enough items to meet the turnin here. 
+                                    return true;
+                                }
+                            }
+
+                            // If we've gotten this far, than that means we've met the bronze threshold!
+                            canTurnin = true;
+                        }
+                        else
+                        {
+                            // a minimum threshold of bronze scoring is required. Time to check that.
+                            var currentScore = missionInfo.CurrentScore;
+                            if (currentScore >= mission.BronzeScore)
+                                canTurnin = true;
+                        }
+
+                        if (canTurnin)
+                        {
+                            // Turnin threshold has been met. Time to check to see if we're at the point where we want to turn in minimumly
+                            var currentScore = missionInfo.CurrentScore;
+                            var bronzeScore = mission.BronzeScore;
+                            var silverScore = mission.SilverScore;
+                            var goldScore = mission.GoldScore;
+
+                            var config = C.MissionConfig[id];
+                            bool AnyTurnin = config.AutoTurnin;
+                            bool GoldGoal = goldScore <= currentScore;
+                            bool SilverGoal = silverScore <= currentScore;
+                            bool TurninBronze = config.TurninBronze;
+
                             bool shouldTurnin = false;
 
-                            if (sheetInfo.Attributes.HasFlag(MissionAttributes.Critical))
+                            if (config.AutoTurnin)
                             {
-                                IceLogging.Verbose("We're in a critical mission, this needs to just be turned in", tag);
-                                shouldTurnin = true;
-                            }
-                            else if (CosmicHandler.IsMissionTimedOut())
-                            {
-                                IceLogging.Verbose("We seem to be timed out of our current mission. But we've hit a minimum threshold of score, so we're just going to turnin", tag);
-                                shouldTurnin = true;
-                            }
-                            else if (Mission_Settings.Mode == ModeSelect.LevelMode && rank >= MissionRank.Bronze)
-                            {
-                                IceLogging.Debug("We're in Leveling Mode, and we only need a bronze. So we're setting turnin to true");
-                                shouldTurnin = true;
+                                // AutoTurnin enabled, going to check for gold only since we have materials/time still
+                                if (GoldGoal)
+                                {
+                                    IceLogging.Info("Auto turnin was enabled, and hit the max score.", "[Craft Scoring]");
+                                    shouldTurnin = true;
+                                }
                             }
                             else
                             {
-                                var config = C.MissionConfig[currentMission];
-
-                                if (sheetInfo.IsMaster)
+                                if (GoldGoal && config.TurninGold)
                                 {
-                                    shouldTurnin = (config.TurninGoal is TurninState.Gold && rank >= MissionRank.Gold)
-                                        || (config.TurninGoal is TurninState.Master_Score && rank >= MissionRank.Gold && currentScore >= config.Master_Score)
-                                        || (config.TurninGoal is TurninState.TimeExpired && rank >= MissionRank.Gold && CosmicHandler.IsMissionTimedOut());
+                                    IceLogging.Info("Gold Turnin was enabled, and hit the max score.", "[Craft Scoring]");
+                                    shouldTurnin = true;
                                 }
-                                else
+                                else if (SilverGoal && config.TurninSilver)
                                 {
-                                    shouldTurnin = (config.TurninGoal is TurninState.Gold && rank >= MissionRank.Gold) 
-                                        || (config.TurninGoal is TurninState.Silver && rank >= MissionRank.Silver) 
-                                        || (config.TurninGoal is TurninState.Bronze && rank >= MissionRank.Bronze);
+                                    if (!config.TurninGold) // Check is here, just to make sure we shouldn't still be aiming for gold
+                                    {
+                                        IceLogging.Info("Silver Turnin was enabled, and you didn't have gold enabled.", "[Craft Scoring]");
+                                        shouldTurnin = true;
+                                    }
+                                }
+                                else if (config.TurninBronze)
+                                {
+                                    if (!config.TurninSilver && !config.TurninGold) // Checking to make sure that silver and gold scores both aren't true
+                                    {
+                                        IceLogging.Info("Silver Turnin was enabled, and you didn't have gold or silver enabled.", "[Craft Scoring]");
+                                        shouldTurnin = true;
+                                    }
                                 }
                             }
 
                             if (shouldTurnin)
                             {
-                                IceLogging.Info("The threshold for scoring was met. Time to turnin", tag);
+                                IceLogging.Debug("The threshold for scoring was met. Time to turnin", "[Gathering Scoring]");
+
                                 SchedulerMain.State = IceState.TurninMission;
-                                P.AutoHook.Ah_State(false);
                                 P.TaskManager.Tasks.Clear();
 
+                                MedalChecker(currentScore, silverScore, goldScore);
+
                                 return true;
                             }
                             else
                             {
-                                if (EzThrottler.Throttle("Score Report"))
-                                {
-                                    var config = C.MissionConfig[currentMission];
+                                IceLogging.Debug("Minimum scoring isn't met for your current preset. Continuing on", "[Gathering Scoring]");
 
-                                    IceLogging.Debug("We're still going for a score/not met threshold.\n" +
-                                        $"Rank: {rank.ToString()}\n" +
-                                        $"Turnin Rank: {config.TurninGoal.ToString()}", tag);
-
-                                    if (sheetInfo.IsMaster && config.TurninGoal == TurninState.Master_Score)
-                                    {
-                                        IceLogging.Verbose($"Current Score: {currentScore} | Turnin Goal: {config.Master_Score}", tag);
-                                    }
-                                }
                                 return true;
                             }
                         }
-                    }
-                    else
-                    {
-                        IceLogging.Error($"Hey, it seems something slipped through the cracks. If you could report to me this it would be great\n" +
-                            $"ID: {currentMission}\n" +
-                            $"Name: {sheetInfo.Name}\n" +
-                            $"Missed the score ranking but slipped through", tag);
-
-                        return true;
+                        else
+                        {
+                            IceLogging.Debug($"Minimum turnin hasn't been met yet. Continuing onto gathering", "[Score Check: Gather]");
+                            return true;
+                        }
                     }
                 }
+
             }
-            else if (GenericHelpers.TryGetAddonMaster<WKSHud>(out var moonHud) && moonHud.IsAddonReady)
+            else
             {
-                if (EzThrottler.Throttle("Opening the moon hud", 1000))
+                // Addon wasn't visiable/ready. Opening it up.
+                if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var moonHud))
                 {
-                    moonHud.Mission();
-                    IceLogging.Info("Hud wasn't visible. Opening it", "[Score Check]");
+                    if (EzThrottler.Throttle("Opening the moon hud", 1000))
+                    {
+                        moonHud.Mission();
+                        IceLogging.Info("Hud wasn't visible. Opening it", "[Score Check]");
+                    }
                 }
             }
 
             return false;
         }
-        public static bool? Craft_V2()
-        {
-            string tag = "[Check Score: Craft]";
 
-            var currentScore = CosmicHandler.GetScore();
-            var rank = CurrentRank();
-            var currentMission = CosmicHelper.CurrentLunarMission;
-
-            if (rank == MissionRank.Failed)
-            {
-                IceLogging.Debug("Mission is either timed out, or out of resources. So going to force a turnin", tag);
-                SchedulerMain.State = IceState.AbandonMission;
-                P.TaskManager.Tasks.Clear();
-                return true;
-            }
-
-            if (Svc.Condition[ConditionFlag.ExecutingGatheringAction])
-            {
-                return false;
-            }
-
-            if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>(out var missionInfo) && missionInfo.IsAddonReady)
-            {
-                var id = CosmicHelper.CurrentLunarMission;
-                if (CosmicHelper.SheetMissionDict.TryGetValue(id, out var sheet))
-                {
-
-                    if (sheet.Attributes.HasFlag(MissionAttributes.Critical))
-                    {
-                        if (currentScore < sheet.BronzeScore)
-                        {
-                            IceLogging.Info("We still need score for the critical mission, so going to craft some more", tag);
-                            SchedulerMain.State = IceState.Craft;
-                            return true;
-                        }
-                        else
-                        {
-                            IceLogging.Info("Minimum score for criticals has been hit WOOO", tag);
-                        }
-                    }
-                    else if (rank == MissionRank.None)
-                    {
-                        IceLogging.Info("We haven't completed the minimum crafts required for the turnin. Going to craft more", tag);
-                        return true;
-                    }
-
-                    if (rank != MissionRank.None || sheet.Attributes.HasFlag(MissionAttributes.Critical))
-                    {
-                        bool shouldTurnin = false;
-
-                        if (sheet.Attributes.HasFlag(MissionAttributes.Critical))
-                        {
-                            IceLogging.Verbose("We're in a critical mission, this needs to just be turned in", tag);
-                            shouldTurnin = true;
-                        }
-                        else if (CosmicHandler.IsMissionTimedOut())
-                        {
-                            IceLogging.Verbose("We seem to be timed out of our current mission. But we've hit a minimum threshold of score, so we're just going to turnin", tag);
-                            shouldTurnin = true;
-                        }
-                        else if (Mission_Settings.Mode == ModeSelect.LevelMode && rank >= MissionRank.Bronze)
-                        {
-                            IceLogging.Debug("We're in Leveling Mode, and we only need a bronze. So we're setting turnin to true");
-                            shouldTurnin = true;
-                        }
-                        else
-                        {
-                            var config = C.MissionConfig[id];
-
-                            var sheetInfo = CosmicHelper.SheetMissionDict[currentMission];
-
-                            if (sheetInfo.IsMaster)
-                            {
-
-
-                                shouldTurnin = (config.TurninGoal is TurninState.Gold && rank >= MissionRank.Gold)
-                                    || (config.TurninGoal is TurninState.Master_Score && rank >= MissionRank.Gold && currentScore >= config.Master_Score)
-                                    || (config.TurninGoal is TurninState.TimeExpired && rank >= MissionRank.Gold && CosmicHandler.IsMissionTimedOut());
-
-                                if (sheetInfo.Jobs.ContainsAny(CosmicHelper.CrafterJobList) && config.TurninGoal is TurninState.Master_Items)
-                                {
-                                    var craftItem = sheetInfo.Crafts_Main.FirstOrDefault();
-                                    var itemId = craftItem.Value.ItemId;
-                                    shouldTurnin = PlayerHelper.GetItemCount(itemId, out var count) && count >= config.Master_Items && rank >= MissionRank.Gold;
-                                    if (EzThrottler.Throttle("Item Count Message"))
-                                    {
-                                        IceLogging.Verbose($"Turnin was set to Item Count in master. Current Count: {count} | goal: {config.Master_Items}");
-                                    }
-                                }
-                            }
-                            else
-                            {
-                                shouldTurnin = (config.TurninGoal is TurninState.Gold && rank >= MissionRank.Gold)
-                                    || (config.TurninGoal is TurninState.Silver && rank >= MissionRank.Silver)
-                                    || (config.TurninGoal is TurninState.Bronze && rank >= MissionRank.Bronze);
-                            }
-                        }
-
-                        if (shouldTurnin)
-                        {
-                            IceLogging.Info("The threshold for scoring was met. Time to turnin", tag);
-                            SchedulerMain.State = IceState.TurninMission;
-                            P.TaskManager.Tasks.Clear();
-
-                            return true;
-                        }
-                        else
-                        {
-                            var config = C.MissionConfig[id];
-
-                            IceLogging.Debug("We're still going for a score/not met threshold.\n" +
-                                $"Rank: {rank.ToString()}\n" +
-                                $"Highest Goal: {config.TurninGoal.ToString()}");
-                            return true;
-                        }
-                    }
-                    else
-                    {
-                        IceLogging.Error($"Hey, it seems something slipped through the cracks. If you could report to me this it would be great\n" +
-                            $"ID: {id}\n" +
-                            $"Name: {sheet.Name}\n" +
-                            $"Missed the score ranking but slipped through", tag);
-
-                        return true;
-                    }
-                }
-            }
-            else if (GenericHelpers.TryGetAddonMaster<WKSHud>(out var moonHud) && moonHud.IsAddonReady)
-            {
-                if (EzThrottler.Throttle("Opening the moon hud", 1000))
-                {
-                    moonHud.Mission();
-                    IceLogging.Info("Hud wasn't visible. Opening it", "[Score Check]");
-                }
-            }
-
-            return false;
-        }
-        public static bool? Gather_V2()
-        {
-            string tag = "[Check Score: Gather]";
-
-            var currentScore = CosmicHandler.GetScore();
-            var rank = CurrentRank();
-
-            if (rank == MissionRank.Failed)
-            {
-                IceLogging.Debug("Mission is either timed out, or out of resources. So going to force a turnin", tag);
-                SchedulerMain.State = IceState.AbandonMission;
-                P.TaskManager.Tasks.Clear();
-                return true;
-            }
-
-            if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>(out var missionInfo) && missionInfo.IsAddonReady)
-            {
-                var id = CosmicHelper.CurrentLunarMission;
-                if (CosmicHelper.SheetMissionDict.TryGetValue(id, out var sheet))
-                {
-                    if (sheet.Attributes.HasFlag(MissionAttributes.Critical))
-                    {
-                        foreach (var item in sheet.Gathering_Min)
-                        {
-                            if (PlayerHelper.GetItemCount(item.Key, out var count) && count < item.Value)
-                            {
-                                IceLogging.Info("We're still missing items for the critical mission, so continuing on", tag);
-                                return true;
-                            }
-                        }
-                    }
-                    else if (rank == MissionRank.None)
-                    {
-                        IceLogging.Info("We still haven't achieved atleast bronze scoring for the missions. So we're going to continue on", tag);
-                        return true;
-                    }
-
-                    if (rank != MissionRank.None || sheet.Attributes.HasFlag(MissionAttributes.Critical))
-                    {
-                        bool shouldTurnin = false;
-
-                        if (sheet.Attributes.HasFlag(MissionAttributes.Critical))
-                        {
-                            IceLogging.Verbose("We're in a critical mission, this needs to just be turned in", tag);
-                            shouldTurnin = true;
-                        }
-                        else if (CosmicHandler.IsMissionTimedOut())
-                        {
-                            IceLogging.Verbose("We seem to be timed out of our current mission. But we've hit a minimum threshold of score, so we're just going to turnin", tag);
-                            shouldTurnin = true;
-                        }
-                        else if (Mission_Settings.Mode == ModeSelect.LevelMode && rank >= MissionRank.Bronze)
-                        {
-                            IceLogging.Debug("We're in Leveling Mode, and we only need a bronze. So we're setting turnin to true", tag);
-                            shouldTurnin = true;
-                        }
-                        else if (sheet.Attributes.HasFlag(MissionAttributes.Score_TimeRemaining))
-                        {
-                            IceLogging.Debug("Score is based on time remaining, and we have some sort of rank. Turning in", tag);
-                            shouldTurnin = true;
-                        }
-                        else if (sheet.Attributes.HasFlag(MissionAttributes.Limited) && Mission_Settings.nodeTotal == 8)
-                        {
-                            if (!Svc.Condition[ConditionFlag.Gathering])
-                            {
-                                shouldTurnin = true;
-                                IceLogging.Debug("We might of not reached our turnin point, but we've ran out of nodes to gather at. So we're just going to just turnin", tag);
-                            }
-                        }
-                        else
-                        {
-                            var config = C.MissionConfig[id];
-                            var sheetInfo = CosmicHelper.SheetMissionDict[id];
-
-                            if (sheetInfo.IsMaster)
-                            {
-                                shouldTurnin = (config.TurninGoal is TurninState.Gold && rank >= MissionRank.Gold)
-                                    || (config.TurninGoal is TurninState.Master_Score && rank >= MissionRank.Gold && currentScore >= config.Master_Score)
-                                    || (config.TurninGoal is TurninState.TimeExpired && rank >= MissionRank.Gold && CosmicHandler.IsMissionTimedOut());
-                            }
-                            else
-                            {
-                                shouldTurnin = (config.TurninGoal is TurninState.Gold && rank >= MissionRank.Gold)
-                                    || (config.TurninGoal is TurninState.Silver && rank >= MissionRank.Silver)
-                                    || (config.TurninGoal is TurninState.Bronze && rank >= MissionRank.Bronze);
-                            }
-                        }
-
-                        if (shouldTurnin)
-                        {
-                            IceLogging.Info("The threshold for scoring was met. Time to turnin", tag);
-                            SchedulerMain.State = IceState.TurninMission;
-                            P.TaskManager.Tasks.Clear();
-
-                            return true;
-                        }
-                        else
-                        {
-                            var config = C.MissionConfig[id];
-
-                            IceLogging.Debug("We're still going for a score/not met threshold.\n" +
-                                $"Rank: {rank.ToString()}\n" +
-                                $"Turnin Goal: {config.TurninGoal.ToString()}");
-                            return true;
-                        }
-                    }
-                    else
-                    {
-                        IceLogging.Error($"Hey, it seems something slipped through the cracks. If you could report to me this it would be great\n" +
-                            $"ID: {id}\n" +
-                            $"Name: {sheet.Name}\n" +
-                            $"Missed the score ranking but slipped through", tag);
-
-                        return true;
-                    }
-                }
-            }
-            else if (GenericHelpers.TryGetAddonMaster<WKSHud>(out var moonHud) && moonHud.IsAddonReady)
-            {
-                if (EzThrottler.Throttle("Opening the moon hud", 1000))
-                {
-                    moonHud.Mission();
-                    IceLogging.Info("Hud wasn't visible. Opening it", "[Score Check]");
-                }
-            }
-
-            return false;
-        }
         public static unsafe bool? DualClass()
         {
-            string tag = "Score Check: Dual Class";
-
-            if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>(out var missionInfo) && missionInfo.IsAddonReady)
+            if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>("WKSMissionInfomation", out var missionInfo) && missionInfo.IsAddonReady)
             {
-                var currentScore = CosmicHandler.GetScore()
-                    ;
-                var rank = CurrentRank();
-                var Id = CosmicHelper.CurrentLunarMission;
-
-                if (CosmicHandler.IsMissionTimedOut())
+                if (missionInfo.Addon->AtkValuesCount > 4) // Really just here to make sure that the addon atkValues are fully loaded...
                 {
-                    SchedulerMain.State = IceState.AbandonMission;
-                    P.TaskManager.Tasks.Clear();
-                    return true;
-                }
-                else if (rank == MissionRank.Failed)
-                {
-                    SchedulerMain.State = IceState.AbandonMission;
-                    P.TaskManager.Tasks.Clear();
-                    return true;
-                }
+                    if (CosmicHandler.IsMissionTimedOut())
+                    {
+                        SchedulerMain.State = IceState.AbandonMission;
+                        P.TaskManager.Tasks.Clear();
+                        return true;
+                    }
 
-                var config = C.MissionConfig[Id];
-                bool shouldTurnin = (config.TurninGoal is TurninState.Gold && rank >= MissionRank.Gold) ||
-                               (config.TurninGoal is TurninState.Silver && rank >= MissionRank.Silver) ||
-                               (config.TurninGoal is TurninState.Bronze && rank >= MissionRank.Bronze);
+                    var Id = CosmicHelper.CurrentLunarMission;
+                    // var mission = CosmicHelper.Dict_CosmicMissions[Id];
+                    var mission = CosmicHelper.SheetMissionDict[Id];
+                    bool shouldTurnin = false;
 
-                if (shouldTurnin)
-                {
-                    IceLogging.Info("The threshold for scoring was met. Time to turnin", tag);
-                    SchedulerMain.State = IceState.TurninMission;
-                    P.TaskManager.Tasks.Clear();
+                    if (mission.BronzeScore != 0 && (missionInfo.CurrentScore <= mission.BronzeScore))
+                    {
+                        IceLogging.Info("Bronze score is recorded at not 0. Which means that it needs a minimum score. \n" +
+                                        $"Current Score: {missionInfo.CurrentScore}\n" +
+                                        $"Minimum Score: {mission.BronzeScore}\n" +
+                                        $"Continuing on with the crafting process");
+                        return true;
+                    }
+                    else
+                    {
+                        var currentScore = missionInfo.CurrentScore;
+                        var bronzeScore = mission.BronzeScore;
+                        var silverScore = mission.SilverScore;
+                        var goldScore = mission.GoldScore;
 
-                    return true;
-                }
-                else
-                {
-                    IceLogging.Debug("We're still going for a score/not met threshold.\n" +
-                        $"Rank: {rank.ToString()}\n" +
-                        $"Turnin Goal: {config.TurninGoal.ToString()}", tag);
-                    return true;
+                        var config = C.MissionConfig[Id];
+                        bool AnyTurnin = config.AutoTurnin;
+                        bool GoldGoal = goldScore <= currentScore;
+                        bool SilverGoal = silverScore <= currentScore;
+                        bool TurninBronze = config.TurninBronze;
+
+                        if (config.AutoTurnin)
+                        {
+                            // AutoTurnin enabled, going to check for gold only since we have materials/time still
+                            if (GoldGoal)
+                            {
+                                IceLogging.Info("Auto turnin was enabled, and hit the max score.", "[Craft Scoring]");
+                                shouldTurnin = true;
+                            }
+                        }
+                        else
+                        {
+                            if (GoldGoal && config.TurninGold)
+                            {
+                                IceLogging.Info("Gold Turnin was enabled, and hit the max score.", "[Craft Scoring]");
+                                shouldTurnin = true;
+                            }
+                            else if (SilverGoal && config.TurninSilver)
+                            {
+                                if (!config.TurninGold) // Check is here, just to make sure we shouldn't still be aiming for gold
+                                {
+                                    IceLogging.Info("Silver Turnin was enabled, and you didn't have gold enabled.", "[Craft Scoring]");
+                                    shouldTurnin = true;
+                                }
+                            }
+                            else if (config.TurninBronze)
+                            {
+                                if (!config.TurninSilver && !config.TurninGold) // Checking to make sure that silver and gold scores both aren't true
+                                {
+                                    IceLogging.Info("Silver Turnin was enabled, and you didn't have gold or silver enabled.", "[Craft Scoring]");
+                                    shouldTurnin = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (shouldTurnin)
+                    {
+                        IceLogging.Debug("The threshold for scoring was met. Time to turnin", "[Craft Scoring]");
+
+                        if (mission.Attributes.HasFlag(MissionAttributes.Critical))
+                            Mission_Settings.TurninState = TurninState.Gold;
+                        else
+                        {
+                            var currentScore = missionInfo.CurrentScore;
+                            var silverScore = mission.SilverScore;
+                            var goldScore = mission.GoldScore;
+                            MedalChecker(currentScore, silverScore, goldScore);
+                        }
+
+                        SchedulerMain.State = IceState.TurninMission;
+                        P.TaskManager.Tasks.Clear();
+
+                        return true;
+                    }
+                    else
+                    {
+                        var config = C.MissionConfig[Id];
+                        var currentScore = missionInfo.CurrentScore;
+                        var bronzeScore = mission.BronzeScore;
+                        var silverScore = mission.SilverScore;
+                        var goldScore = mission.GoldScore;
+
+                        IceLogging.Debug("Minimum scoring isn't met for your current preset. Continuing on", "[Craft Scoring]");
+                        IceLogging.Info("Currently Enabled:\n" +
+                                        $"Bronze Enable: {config.TurninBronze} | Score: {bronzeScore}" +
+                                        $"Silver Enable: {config.TurninSilver} | Score: {silverScore}" +
+                                        $"Gold Enabled: {config.TurninGold} | Score: {goldScore}" +
+                                        $"Any Turnin Enabled: {config.AutoTurnin}" +
+                                        $"Current Score: {missionInfo.CurrentScore}");
+
+                        return true;
+                    }
                 }
             }
-            else if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var moonHud))
+            else
             {
-                if (EzThrottler.Throttle("Opening the moon hud", 1000))
+                // Addon wasn't visiable/ready. Opening it up.
+                if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var moonHud))
                 {
-                    moonHud.Mission();
-                    IceLogging.Info("Hud wasn't visible. Opening it", tag);
+                    if (EzThrottler.Throttle("Opening the moon hud", 1000))
+                    {
+                        moonHud.Mission();
+                        IceLogging.Info("Hud wasn't visible. Opening it", "[Score Check]");
+                    }
                 }
             }
 
             return false;
         }
-        private static unsafe uint CurrentCollectedTotal()
-        {
-            var managerPtr = WKSManager.Instance();
-            if (managerPtr == null) return 0;
 
-            return managerPtr->State.CurrentMission.CollectedTotal;
+        public static TurninState DetermineTurninState()
+        {
+            string timerString = ActiveTimerAddon();
+            TimeSpan silverRequirement = ParseRequirementTime(SilverTimerAddon());
+            TimeSpan goldRequirement = ParseRequirementTime(GoldTimerAddon());
+
+            // Parse the timer string to get remaining time (left side of /)
+            var remainingTime = ParseCurrentTime(timerString);
+
+            IceLogging.Info($"Timer Info:\n" +
+                $"Current Timer: {remainingTime}\n" +
+                $"Silver Requirement: {silverRequirement}\n" +
+                $"Gold Requirement: {goldRequirement}");
+
+            if (remainingTime >= goldRequirement)
+                return TurninState.Gold;
+            else if (remainingTime >= silverRequirement)
+                return TurninState.Silver;
+            else
+                return TurninState.Bronze;
         }
-        private static unsafe uint CurrentIndividualTotal()
-        {
-            var managerPtr = WKSManager.Instance();
-            if (managerPtr == null) return 0;
 
-            return managerPtr->State.CurrentMission.CollectedIndividual;
+        private static TimeSpan ParseCurrentTime(string timerString)
+        {
+            IceLogging.Verbose($"Raw timer string: '{timerString}'");
+
+            // Trim to remove the clock icon and any whitespace
+            var currentTimeStr = timerString.Trim();
+
+            // Remove any non-numeric characters except ':' (like the clock icon)
+            currentTimeStr = new string(currentTimeStr.Where(c => char.IsDigit(c) || c == ':').ToArray());
+
+            IceLogging.Verbose($"Cleaned time string: '{currentTimeStr}'");
+
+            // Parse the time (format: M:SS or MM:SS)
+            var timeParts = currentTimeStr.Split(':');
+            IceLogging.Verbose($"Time parts count: {timeParts.Length}");
+
+            if (timeParts.Length != 2)
+            {
+                IceLogging.Verbose($"Time split failed - got {timeParts.Length} parts");
+                return new TimeSpan(0, 0, 0);
+            }
+
+            if (!int.TryParse(timeParts[0], out var minutes) ||
+                !int.TryParse(timeParts[1], out var seconds))
+            {
+                IceLogging.Verbose($"Failed to parse time values");
+                return new TimeSpan(0, 0, 0);
+            }
+
+            IceLogging.Verbose($"Successfully parsed - Minutes: {minutes}, Seconds: {seconds}");
+            return new TimeSpan(0, minutes, seconds);
         }
-        public static unsafe MissionRank CurrentRank()
-        {
-            var managerPtr = WKSManager.Instance();
-            if (managerPtr == null) return MissionRank.None;
 
-            return managerPtr->State.CurrentMission.Rank;
+        private static TimeSpan ParseRequirementTime(string requirementString)
+        {
+            if (string.IsNullOrWhiteSpace(requirementString))
+                return TimeSpan.Zero;
+
+            // Split on whitespace and take the first part (the time)
+            var parts = requirementString.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+                return TimeSpan.Zero;
+
+            var timeStr = parts[0];
+
+            // Parse the time (format: M:SS or MM:SS)
+            var timeParts = timeStr.Split(':');
+            if (timeParts.Length != 2)
+                return TimeSpan.Zero;
+
+            if (!int.TryParse(timeParts[0], out var minutes) ||
+                !int.TryParse(timeParts[1], out var seconds))
+                return TimeSpan.Zero;
+
+            return new TimeSpan(0, minutes, seconds);
+        }
+
+        private static unsafe string ActiveTimerAddon()
+        {
+            return AddonHelper.GetNodeText("WKSMissionInfomation", 24);
+        }
+
+        private static string SilverTimerAddon()
+        {
+            return AddonHelper.GetNodeText("WKSMissionInfomation", 15);
+        }
+
+        private static string GoldTimerAddon()
+        {
+            return AddonHelper.GetNodeText("WKSMissionInfomation", 11);
+        }
+
+        private static void MedalChecker(uint current, uint silver, uint gold)
+        {
+            if (current >= gold)
+                Mission_Settings.TurninState = TurninState.Gold;
+            else if (current >= silver)
+                Mission_Settings.TurninState = TurninState.Silver;
+            else
+                Mission_Settings.TurninState = TurninState.Bronze;
         }
     }
 }

@@ -1,6 +1,0 @@
-[submodule "OtterGui"]
-	path = OtterGui
-	url = https://github.com/LeontopodiumNivale14/OtterGui
-[submodule "Glamourer.Api"]
-	path = Glamourer.Api
-	url = https://github.com/Ottermandias/Glamourer.Api

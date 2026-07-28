@@ -1,4 +1,4 @@
-﻿using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.Automation.NeoTaskManager;
 using ECommons.DalamudServices.Legacy;
@@ -10,7 +10,6 @@ using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using ICE.Utilities.Cosmic_Helper;
-using Pictomancy;
 using SharpDX.Direct3D11;
 using System;
 
@@ -21,7 +20,16 @@ namespace ICE.Utilities;
 /// </summary>
 public static unsafe class Utils
 {
-    public static uint DarkMatter_8Id = 33916;
+    public static float enableColumnLength = 0.0f;
+    public static float IDLength = 0.0f;
+    public static float missionLength = 0.0f;
+    public static float flagLength = 0.0f;
+    public static float cosmicLength = 0.0f;
+    public static float lunarLength = 0.0f;
+    public static float XPLength = 0.0f;
+    public static float TurninComboLength = 100.0f;
+    public static float GatherConfigLength = 0.0f;
+    public static float MissionNotesLength = 0.0f;
 
     public static bool HasPlugin(string name) => DalamudReflector.TryGetDalamudPlugin(name, out _, false, true);
     public static TaskManagerConfiguration TaskConfig => new(timeLimitMS: 10 * 60 * 3000, abortOnTimeout: false);
@@ -84,20 +92,20 @@ public static unsafe class Utils
         }
         return false;
     }
-    internal static bool TryGetObjectByDataId(ulong dataId, out IGameObject? gameObject) => (gameObject = Svc.Objects.OrderBy(Player.DistanceTo).FirstOrDefault(x => x.BaseId == dataId)) != null;
+    internal static bool TryGetObjectByDataId(ulong dataId, out IGameObject? gameObject) => (gameObject = Svc.Objects.OrderBy(PlayerHelper.GetDistanceToPlayer).FirstOrDefault(x => x.BaseId == dataId)) != null;
     public static IGameObject? TryGetObjectNearestEventObject()
     {
-        return Svc.Objects.OrderBy(Player.DistanceTo).FirstOrDefault(x => x.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventObj);
+        return Svc.Objects.OrderBy(PlayerHelper.GetDistanceToPlayer).FirstOrDefault(x => x.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventObj);
     }
     public static IGameObject? TryGetObjectCollectionPoint()
     {
-        return Svc.Objects.OrderBy(Player.DistanceTo).FirstOrDefault(x => x.BaseId == 2014616 || x.BaseId == 2014618);
+        return Svc.Objects.OrderBy(PlayerHelper.GetDistanceToPlayer).FirstOrDefault(x => x.BaseId == 2014616 || x.BaseId == 2014618);
     }
     public static void TargetgameObject(IGameObject? gameObject)
     {
         var x = gameObject;
         var currentTarget = Svc.Targets.Target;
-        if (currentTarget != null && currentTarget.BaseId == x.BaseId)
+        if (currentTarget != null && currentTarget.DataId == x.BaseId)
             return;
 
         if (!GenericHelpers.IsOccupied())
@@ -126,7 +134,7 @@ public static unsafe class Utils
             IceLogging.Error($"InteractWithObject: Exception: {ex}");
         }
     }
-    public static unsafe void SetGatheringRing(uint territoryId, int x, int y, int radius, string? tooltip = "Node Location", uint iconId = 60561)
+    public static unsafe void SetGatheringRing(uint territoryId, int x, int y, int radius, string? tooltip = "Node Location")
     {
         var map = ExcelHelper.TerritorySheet.GetRow(territoryId).Map.Value;
         var agent = AgentMap.Instance();
@@ -136,22 +144,21 @@ public static unsafe class Utils
 
         agent->FlagMarkerCount = 0;
         // agent->IsFlagMarkerSet = false;
-        agent->SetFlagMapMarker(territoryId, map.RowId, x, y, iconId);
+        agent->SetFlagMapMarker(territoryId, map.RowId, x, y);
         agent->TempMapMarkerCount = 0;
         agent->AddGatheringTempMarker(x, y, radius, tooltip: tooltip);
         agent->OpenMap(map.RowId, territoryId, tooltip, MapType.GatheringLog);
     }
     public static unsafe void MountAction()
     {
-        IceLogging.Verbose("We were told to use a mount action");
-        bool useMount = Char_Info.MountId != 0 && PlayerState.Instance()->IsMountUnlocked(Char_Info.MountId);
+        bool useMount = C.MountId != 0 && PlayerState.Instance()->IsMountUnlocked(C.MountId);
 
         if (!Player.IsCasting && !Player.Mounting)
         {
             if (useMount)
             {
-                ActionManager.Instance()->UseAction(ActionType.Mount, Char_Info.MountId);
-                IceLogging.Info($"Attempting to mount: {Char_Info.MountName}");
+                ActionManager.Instance()->UseAction(ActionType.Mount, C.MountId);
+                IceLogging.Info($"Attempting to mount: {C.MountName}");
             }
             else
             {

@@ -1,12 +1,12 @@
 ﻿using Dalamud.Game.ClientState.Conditions;
 using ECommons.GameHelpers;
+using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.WKS;
 using ICE.Sounds;
+using ICE.Ui;
 using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.GatheringHelper;
-using System.Collections.Generic;
 using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
-using MissionRank = FFXIVClientStructs.FFXIV.Client.Game.WKS.WKSMissionModule.MissionRank;
 
 namespace ICE.Scheduler.Tasks
 {
@@ -20,106 +20,31 @@ namespace ICE.Scheduler.Tasks
 
         public static void Enqueue()
         {
-            P.TaskManager.EnqueueMulti
-                (
-                    new(() => CheckRedAlert(), "Checking for Red Alert Info"),
-                    new(() => Mission_TurninV2(), "Turning in the mission to the moon gods", Utils.TaskConfig),
-                    new(() => GoldCheck(), "Checking if Gold Check Task needs to be completed"),
-                    new(() => CommandCheck(), "Checking for post mission commands"),
-                    new(() => JobSwapCheck(), "Checking for necessary job swap")
-                );
+            P.TaskManager.Enqueue(() => TurninMission(), "Turning in the mission to the moon gods", Utils.TaskConfig);
+            P.TaskManager.Enqueue(() => JobSwapCheck(), "Checking to see if you need to swap jobs");
+            P.TaskManager.Enqueue(() => GoldCheck(), "Checking if Gold Check Task needs to be completed");
+            P.TaskManager.Enqueue(() => CommandCheck(), "Checking for post mission commands");
         }
 
-        public static bool CheckRedAlert()
+        public static unsafe bool? TurninMission()
         {
-            string tag = "Red Alert Check";
-
-            var id = CosmicHelper.CurrentLunarMission;
-            if (CosmicHelper.SheetMissionDict.TryGetValue(id, out var sheetInfo))
-            {
-                if (sheetInfo.IsCritical)
-                {
-                    IceLogging.Verbose("Critical mission was found, checking for location info", tag);
-
-                    if (GatheringUtil.CriticalSpots.TryGetValue(sheetInfo.Critical_MapKey, out var criticalInfo) && criticalInfo.WorldCords != Vector3.Zero)
-                    {
-                        if (Player.DistanceTo(criticalInfo.WorldCords) < 75)
-                        {
-                            IceLogging.Verbose("We're close enough to the base location that we don't need to do any fancy traveling, going to check if we need to interact", tag);
-                            P.TaskManager.Insert(() => RedAlert_CloseToTurnin(), "Checking to make sure we're close enough");
-                        }
-                        else
-                        {
-                            IceLogging.Verbose("We're far enough away that we need to consider taking the npc for getting there, so going to do so");
-                            P.TaskManager.Insert(() => Task_NavmeshMove.Enqueue_RedAlertNavmesh(criticalInfo.WorldCords, distance: 75, missionId: id), "Checking to make sure we're close enough");
-                        }
-                    }
-                    else
-                    {
-                        if (EzThrottler.Throttle("No recorded site: 2000"))
-                            IceLogging.Error("There is currently not a preset destination that we have recorded, so this means it's a new red alert. Please give me time to add this", tag);
-
-                        P.TaskManager.Insert(() => RedAlert_CloseToTurnin(), "Checking to make sure we have a turnin that is close");
-                    }
-                }
-                else
-                {
-                    IceLogging.Info("We don't need to worry about a turnin point, so we're good. Continuing on");
-                }
-            }
-            else
-            {
-                IceLogging.Info($"Somehow we found a mission that doesn't exist? Please report this: {id}", tag);
-            }
-
-            return true;
-        }
-        public static bool RedAlert_CloseToTurnin()
-        {
-            string tag = "Red Alert: Traveling to turnin";
-
-            if (Utils.TryGetObjectCollectionPoint() is { } collectionPoint)
-            {
-                if (!Task_NavmeshMove.Task_NavTo(collectionPoint.Position, false, 4).Value)
-                {
-                    return false;
-                }
-                else
-                {
-                    if (P.Navmesh.IsRunning())
-                    {
-                        if (EzThrottler.Throttle("Telling navmesh to stop"))
-                            P.Navmesh.Stop();
-
-                        return false;
-                    }
-
-                    IceLogging.Info("We've reached a point where we can turnin, doing so", tag);
-                    return true;
-                }
-            }
-            else
-            {
-                if (EzThrottler.Throttle("Null collection point found"))
-                    IceLogging.Verbose("You're not close to the collection point, we need to get closer", tag);
-            }
-
-            return false;
-        }
-        public static bool? Mission_TurninV2()
-        {
-            string tag = "[Mission Turnin]";
+            string tag = "[Turnin Mission]";
             var id = CosmicHelper.CurrentLunarMission;
 
             if (id == 0)
             {
-                CosmicHelper.Task_UpdateRelicMissionInfo();
-
                 PathfoundToRed = false;
                 HasInteracted = false;
 
                 // Complete the timer and get duration
                 var duration = P.MissionTimer.CompleteMission();
+
+                // Log the results
+                if (C.MissionConfig.TryGetValue(PreviousMissionId, out var config))
+                {
+                    if (config.BestTime != double.MaxValue)
+                        IceLogging.Info($"Mission [{PreviousMissionId}] [{CosmicHelper.SheetMissionDict[PreviousMissionId].Name}] completed in {duration:mm\\:ss\\.ff} | Best: {TimeSpan.FromSeconds(config.BestTime):mm\\:ss\\.ff} | Avg: {TimeSpan.FromSeconds(config.AverageTime):mm\\:ss\\.ff}", $"{tag} [Mission Timer]");
+                }
 
                 if (P.AutoHook.Installed)
                 {
@@ -128,8 +53,6 @@ namespace ICE.Scheduler.Tasks
 
                 UpdateScoreInfo();
                 Mission_Settings.TurninState = TurninState.None;
-
-                CosmicHelper.Task_UpdateRelicMissionInfo();
 
                 if (Mission_Settings.StopAfterCurrent)
                 {
@@ -146,116 +69,158 @@ namespace ICE.Scheduler.Tasks
             }
             else
             {
-                if (CosmicHelper.SheetMissionDict.TryGetValue(id, out var sheetInfo))
+                var critical = CosmicHelper.SheetMissionDict[id].Attributes.HasFlag(MissionAttributes.Critical);
+                PreviousMissionId = id;
+
+                if (EzThrottler.Throttle("Checking for previous score"))
+                    PreviousScore = ScoreCheck();
+
+                if (critical)
                 {
-                    PreviousMissionId = id;
-
-                    if (sheetInfo.IsCritical)
+                    var collectionPoint = Utils.TryGetObjectCollectionPoint();
+                    if (!PlayerHelper.CustomIsBusy)
                     {
-                        Mission_Settings.TurninState = TurninState.Critical;
-                        if (!PathfoundToRed)
+                        if (collectionPoint != null && Player.DistanceTo(collectionPoint) <= 4)
                         {
-                            PathfoundToRed = true;
-                            P.Navmesh.Stop();
-                        }
-
-                        var collectionPoint = Utils.TryGetObjectCollectionPoint();
-                        if (!Task_NavmeshMove.Task_NavTo(collectionPoint.Position, false, 4).Value)
-                        {
-                            return false;
-                        }
-
-                        if (EzThrottler.Throttle("Log Throttle", 1000))
-                        {
-                            IceLogging.Debug("Attempting to turnin/chekcing if we need to navmesh stop");
-                        }
-
-                        if (P.Navmesh.IsRunning())
-                        {
-                            if (EzThrottler.Throttle("Telling navmesh to stop"))
-                                P.Navmesh.Stop();
-
-                            return false;
-                        }
-
-                        if (!HasInteracted)
-                        {
-                            if (Svc.Condition[ConditionFlag.OccupiedInQuestEvent] || Svc.Condition[ConditionFlag.OccupiedInEvent])
+                            if (EzThrottler.Throttle("Log Throttle", 1000))
                             {
-                                HasInteracted = true;
+                                IceLogging.Debug("Attempting to turnin/chekcing if we need to navmesh stop");
+                            }
+
+                            if (P.Navmesh.IsRunning())
+                            {
+                                if (EzThrottler.Throttle("Telling navmesh to stop"))
+                                    P.Navmesh.Stop();
+
+                                return false;
+                            }
+
+                            if (!HasInteracted)
+                            {
+                                if (Svc.Condition[ConditionFlag.OccupiedInQuestEvent] || Svc.Condition[ConditionFlag.OccupiedInEvent])
+                                {
+                                    HasInteracted = true;
+                                }
+                                else
+                                {
+                                    if (EzThrottler.Throttle("Interacting with thing", 500))
+                                    {
+                                        Utils.TargetgameObject(collectionPoint);
+                                        Utils.InteractWithObject(collectionPoint);
+                                    }
+                                }
                             }
                             else
                             {
-                                if (EzThrottler.Throttle("Interacting with thing", 500))
+                                if (EzThrottler.Throttle("Telling it to wait this much before turning it off", 6000))
                                 {
-                                    Utils.TargetgameObject(collectionPoint);
-                                    Utils.InteractWithObject(collectionPoint);
+                                    TickRate += 1;
+                                }
+                                if (TickRate > 1)
+                                {
+                                    TickRate = 0;
+                                    HasInteracted = false;
                                 }
                             }
                         }
                         else
                         {
-                            if (EzThrottler.Throttle("Telling it to wait this much before turning it off", 6000))
+                            if (EzThrottler.Throttle("Log Throttle"))
                             {
-                                TickRate += 1;
+                                IceLogging.Debug("Need to move closer to this turnin");
                             }
-                            if (TickRate > 1)
+
+                            // We need to path to the collection point, and get as *-close-* as we can. 
+                            if (GatheringUtil.CriticalLocations.TryGetValue(id, out var location) && location.RawLocation != Vector3.Zero)
                             {
-                                TickRate = 0;
-                                HasInteracted = false;
+                                if (collectionPoint == null)
+                                {
+                                    // We still need to get within range of it. So just going to tell it to pathfind and moveto if it wasn't already.
+                                    if (!P.Navmesh.IsRunning())
+                                    {
+                                        if (EzThrottler.Throttle("Telling navmesh to move to the spot"))
+                                        {
+                                            IceLogging.Debug("We're not close enough to the turnin point to find out where one's at. So going to the location where it might be at");
+                                            IceLogging.DestinationLogs.Log(location.RawLocation);
+                                            P.Navmesh.PathfindAndMoveTo(location.RawLocation, false);
+                                        }
+                                    }
+                                    else
+                                    {
+                                        if (C.UseMountInMission && !Player.IsBusy && Player.DistanceTo(location.RawLocation) > C.MountRadius && !Svc.Condition[ConditionFlag.Mounted])
+                                        {
+                                            if (EzThrottler.Throttle("Mounting the mount"))
+                                                Utils.MountAction();
+                                        }
+                                    }
+                                }
+                                else if (!C.DisablePathfindingToRedAlert)
+                                {
+                                    if (EzThrottler.Throttle("We're pathfinding wooo"))
+                                        IceLogging.Debug("We're pathfinding to the turnin point!");
+
+                                    if (Player.DistanceTo(location.RawLocation) > 75 && P.Navmesh.IsRunning())
+                                    {
+                                        if (EzThrottler.Throttle("Waiting to be in a better range", 1000))
+                                        {
+                                            IceLogging.Debug("Waiting to be within 50 yalms of the turnin point");
+                                        }
+                                    }
+                                    else if (Player.DistanceTo(location.RawLocation) <= 75 || !P.Navmesh.IsRunning())
+                                    {
+
+                                        if (!PathfoundToRed)
+                                        {
+                                            P.Navmesh.Stop();
+                                            IceLogging.DestinationLogs.Log(collectionPoint.Position);
+                                            P.Navmesh.PathfindAndMoveTo(collectionPoint.Position, false);
+                                            PathfoundToRed = true;
+                                        }
+                                        else if (Player.DistanceTo(collectionPoint.Position) < C.DismountRadius && Svc.Condition[ConditionFlag.Mounted])
+                                        {
+                                            if (EzThrottler.Throttle("dismounting"))
+                                                Utils.Dismount();
+                                        }
+                                        else if (C.UseMountInMission && !Player.IsBusy && Player.DistanceTo(location.RawLocation) > C.MountRadius && !Svc.Condition[ConditionFlag.Mounted])
+                                        {
+                                            if (EzThrottler.Throttle("Mounting the mount"))
+                                                Utils.MountAction();
+                                        }
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                if (EzThrottler.Throttle("Error message unfort"))
+                                    IceLogging.Debug($"Failed to check for: {id}...");
                             }
                         }
                     }
                     else
                     {
-                        if ((uint)Player.Job == 18 && Svc.Condition[ConditionFlag.Gathering])
-                        {
-                            if (EzThrottler.Throttle("Stop fishing so we can turn in this mission!", 2000))
-                                Task_DualClass.StopFishing();
+                        if (EzThrottler.Throttle("Waiting for us to not be busy. . . ", 1000))
+                            IceLogging.Debug("Waiting for player to not be in a busy state");
+                    }
+                }
+                else if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>("WKSMissionInfomation", out var missionInfo) && missionInfo.IsAddonReady)
+                {
+                    if (Player.JobId == 18 && Svc.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.Gathering])
+                    {
+                        if (EzThrottler.Throttle("Stop fishing so we can turn in this mission!", 2000))
+                            Task_DualClass.StopFishing();
 
-                            return false;
-                        }
-                        if (GenericHelpers.TryGetAddonMaster<Gathering>("Gathering", out var gather) && gather.IsAddonReady)
-                        {
-                            if (EzThrottler.Throttle("Closing the gathering window"))
-                                GenericHandlers.FireCallback("Gathering", true, -1);
+                        return false;
+                    }
 
-                            return false;
-                        }
-                        else if (GenericHelpers.TryGetAddonMaster<GatheringMasterpiece>("GatheringMasterpiece", out var gathMasterpiece) && gathMasterpiece.IsAddonReady)
-                        {
-                            if (EzThrottler.Throttle("Closing the collectable menu"))
-                                GenericHandlers.FireCallback("GatheringMasterpiece", true, -1);
-
-                            return false;
-                        }
-                        else if (GenericHelpers.TryGetAddonMaster<WKSRecipeNotebook>("WKSRecipeNotebook", out var WksRecipe) && WksRecipe.IsAddonReady)
-                        {
-                            if (EzThrottler.Throttle("Closing the crafting menu"))
-                                GenericHandlers.FireCallback("WKSRecipeNotebook", true, -1);
-
-                            return false;
-                        }
-
-                        if (EzThrottler.Throttle("Setting Turnin State", 2000))
-                        {
-                            var rank = Task_CheckScore.CurrentRank();
-                            Mission_Settings.TurninState = (int)rank switch
-                            {
-                                6 => TurninState.Master_Score,
-                                3 => TurninState.Gold,
-                                2 => TurninState.Silver,
-                                _ => TurninState.Bronze,
-                            };
-                        }
-
-                        if (Player.IsBusy)
-                            return false;
-
-                        if (EzThrottler.Throttle("Report Mission"))
-                        {
-                            ReportMission();
-                        }
+                    if (EzThrottler.Throttle("Turning in mission"))
+                        missionInfo.Report();
+                }
+                else if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var moonHud))
+                {
+                    if (EzThrottler.Throttle("Opening the moon hud", 1000))
+                    {
+                        moonHud.Mission();
+                        IceLogging.Info("Hud wasn't visible. Opening it", "[Score Check]");
                     }
                 }
             }
@@ -263,30 +228,20 @@ namespace ICE.Scheduler.Tasks
             return false;
         }
 
-        private static unsafe void ReportMission()
-        {
-            if (EzThrottler.Throttle("Previous Score Set"))
-                PreviousScore = ScoreCheck();
-
-            var WKSInstance = WKSManager.Instance();
-            WKSInstance->MissionModule->ReportMission();
-        }
-
         public static bool? JobSwapCheck()
         {
-            if (CosmicHelper.SheetMissionDict[PreviousMissionId].Jobs.Count == 2)
+            if (C.GrindProvisionals)
             {
-                if (Player.Job != (Job)Mission_Settings.SelectedJob && Mission_Settings.SelectedJob != 0)
-                {
-                    if (EzThrottler.Throttle("Swapping to crafter job", 1000))
-                        GearsetHandler.TaskClassChange((Job)Mission_Settings.SelectedJob);
+                IceLogging.Info("We're currently grinding out provisionals, and that means swapping jobs constantly would be... hella bad LOL. So just continuing on like normal");
+                return true;
+            }
 
-                    return false;
-                }
-                else
-                {
-                    return true;
-                }
+            if (Player.JobId != Mission_Settings.StartJob && Mission_Settings.StartJob != 0)
+            {
+                if (EzThrottler.Throttle("Swapping to crafter job", 1000))
+                    GearsetHandler.TaskClassChange((Job)Mission_Settings.StartJob);
+
+                return false;
             }
             else
             {
@@ -299,42 +254,23 @@ namespace ICE.Scheduler.Tasks
             var managerPtr = WKSManager.Instance();
             if (managerPtr == null) return false;
 
-            var isGold = managerPtr->IsMissionGolded(PreviousMissionId);
-
-            var sheetInfo = CosmicHelper.SheetMissionDict[PreviousMissionId];
+            var manager = (WKSManagerCustom*)managerPtr;
+            var isGold = manager->IsMissionGolded(PreviousMissionId);
 
             if (C.RemoveAfterGold && isGold)
             {
-                List<uint> seqMissions = new();
-                foreach (var mission in sheetInfo.SequenceMissions_Next)
-                    seqMissions.Add(mission);
-                foreach (var mission in sheetInfo.SequenceMissions_Previous)
-                    seqMissions.Add(mission);
-                seqMissions.Add(PreviousMissionId);
-
-                if (seqMissions.All(x => managerPtr->IsMissionGolded(x)))
-                {
-                    foreach (var mission in seqMissions)
-                    {
-                        if (CosmicHelper.SheetMissionDict.TryGetValue(mission, out var missionInfo))
-                        {
-                            bool special = missionInfo.IsCritical || missionInfo.IsProvisional;
-
-                            if (!special && C.KeepARanks)
-                                continue;
-
-                            C.MissionConfig[mission].Enabled = false;
-                        }
-                    }
-                    C.Save();
-                }
+                C.MissionConfig[PreviousMissionId].Enabled = false;
             }
             if (C.RemoveAfterGold && !isGold)
             {
-                foreach (var prevMission in sheetInfo.SequenceMissions_Previous)
-                    C.MissionConfig[prevMission].Enabled = true;
-
-                C.Save();
+                if (MainWindow.GetOnlyPreviousMissionsRecursive(PreviousMissionId).Count > 0)
+                {
+                    foreach (var prevMission in MainWindow.GetOnlyPreviousMissionsRecursive(PreviousMissionId))
+                    {
+                        C.MissionConfig[prevMission].Enabled = true;
+                        C.Save();
+                    }
+                }
             }
 
             IceLogging.Info("Gold Check is complete, and checking to see what state we need to be in post cleanup");
@@ -358,30 +294,8 @@ namespace ICE.Scheduler.Tasks
 
         public static unsafe bool? CommandCheck()
         {
-            string tag = "Turnin Mission: Command Check";
-
-            if (Mission_Settings.Mode == ModeSelect.LevelMode && Utils.HasPlugin("Stylist"))
-            {
-                var jobId = (uint)Player.Job;
-
-                if (CosmicHelper.CrafterJobList.Contains(jobId))
-                {
-                    IceLogging.Info("Executing command [/stylist crafter]");
-                    ExecuteCommand("/stylist crafter");
-                }
-                else if (CosmicHelper.GatheringJobList.Contains(jobId))
-                {
-                    IceLogging.Info("Executing command [/stylist gatherer]");
-                    ExecuteCommand("/stylist gatherer");
-                }
-                P.TaskManager.EnqueueDelay(500);
-            }
-
             foreach (var task in C.PostMissionCommands)
             {
-                IceLogging.Info($"Queueing up the following command:\n" +
-                    $"{task.command}\n" +
-                    $"Delay: {task.Delay}", tag);
                 P.TaskManager.Enqueue(() => ExecuteCommand(task.command));
                 if (task.Delay > 0)
                     P.TaskManager.EnqueueDelay(task.Delay);
@@ -392,7 +306,6 @@ namespace ICE.Scheduler.Tasks
         public static bool? ExecuteCommand(string command)
         {
             Svc.Commands.ProcessCommand(command);
-            IceLogging.Info($"Command has been processed: {command}", "Turnin Mission: Execute Command");
             return true;
         }
 
@@ -402,8 +315,8 @@ namespace ICE.Scheduler.Tasks
             if (wksManager == null || wksManager->ResearchModule == null || !wksManager->ResearchModule->IsLoaded)
                 return 0;
 
-            var scores = wksManager->State.Scores;
-            return scores[(int)(uint)Player.Job - 8];
+            var scores = wksManager->Scores;
+            return scores[(int)Player.JobId - 8];
         }
 
         public static void UpdateScoreInfo()
@@ -416,29 +329,18 @@ namespace ICE.Scheduler.Tasks
                 multiplier = 4;
 
             var scoreDifference = (ScoreCheck() - PreviousScore);
-            if (scoreDifference > 0)
+            if (scoreDifference != 0)
             {
                 scoreDifference = scoreDifference / multiplier;
                 IceLogging.Debug($"Base Mission score is: {scoreDifference}");
                 C.ScoreKeeper[PreviousMissionId] = (uint)scoreDifference;
 
-                if (scoreDifference < 1000)
+                if (CosmicHelper.SheetMissionDict.TryGetValue(PreviousMissionId, out var missionInfo))
                 {
-                    if (CosmicHelper.SheetMissionDict.TryGetValue(PreviousMissionId, out var missionInfo))
-                    {
-                        missionInfo.ClassScore = (uint)scoreDifference;
-                    }
-                    C.Save();
+                    missionInfo.ClassScore = (uint)scoreDifference;
                 }
+                C.Save();
             }
-            PreviousScore = 0;
-        }
-
-        public static bool? ClearAllPostTask()
-        {
-            P.TaskManager.Tasks.Clear();
-            IceLogging.Info("All task post turning in mission have been cleared. We should have a clean slate now");
-            return true;
         }
     }
 }

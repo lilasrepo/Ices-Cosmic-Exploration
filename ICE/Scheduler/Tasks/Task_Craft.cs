@@ -1,9 +1,6 @@
 ﻿using Dalamud.Game.ClientState.Conditions;
-using Dalamud.Plugin.Services;
-using FFXIVClientStructs.FFXIV.Client.UI;
-using FFXIVClientStructs.FFXIV.Component.GUI;
+using ECommons.Automation.NeoTaskManager.Tasks;
 using ICE.Utilities.Cosmic_Helper;
-using System.Collections.Generic;
 using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
 
 namespace ICE.Scheduler.Tasks
@@ -15,7 +12,7 @@ namespace ICE.Scheduler.Tasks
             if (P.Artisan.IsBusy())
             {
                 P.TaskManager.Enqueue(() => WaitingForArtisan(), "Waiting for artisan to finish crafting");
-                P.TaskManager.Enqueue(() => Task_CheckScore.Enqueue(), "Checking score");
+                P.TaskManager.Enqueue(() => Task_CheckScore.Crafts(), "Checking score");
             }
             else
             {
@@ -26,16 +23,20 @@ namespace ICE.Scheduler.Tasks
 
         private static bool? WaitingForArtisan()
         {
-            string tag = "Craft: Waiting for Artisan";
-
             if (!P.Artisan.IsBusy())
             {
-                IceLogging.Info("Artisan is no longer running, continuing the process", tag);
+                IceLogging.Info("Artisan is no longer running, continuing the process");
                 return true;
             }
             else
             {
-                if (GenericHelpers.TryGetAddonMaster<WKSHud>(out var moonHud))
+                if (Svc.Condition[ConditionFlag.ExecutingCraftingAction])
+                {
+                    // Need to add a timer check here. Make it configuarable maybe... 10s?
+                    // If the timer exceeds 10 seconds, then that means we're stuck in an animation lock
+                    // then need to cancel them all and just force abandon lock failsafe
+                }
+                if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var moonHud))
                 {
                     if (!AddonHelper.IsAddonActive("WKSMissionInfomation"))
                     {
@@ -50,50 +51,29 @@ namespace ICE.Scheduler.Tasks
         }
 
         private static uint throttleCounter = 0;
-        private static void InsertArtisanWait(KeyValuePair<ushort, CosmicHelper.CraftingInfo> item, int amount)
+
+        private static void InsertArtisanWait(ushort craftId, int amount)
         {
             P.TaskManager.InsertMulti(
-                new(() => ThrottleArtisanTaskV2(item, amount), "Telling artisan to craft"),
+                new(() => ThrottleArtisanTask(craftId, amount), "Telling artisan to craft"),
                 new(() => WaitingForArtisan(), "Waiting for artisan")
             );
         }
 
-        private static bool? ThrottleArtisanTaskV2(KeyValuePair<ushort, CosmicHelper.CraftingInfo> item, int amount)
+        private static bool? ThrottleArtisanTask(ushort craftId, int amount)
         {
             int delay = C.DelayCraft ? C.DelayCraftIncrease : 25;
 
-            var craftId = item.Key;
-            var recipeId = item.Value.RecipeId;
-            var itemId = item.Value.ItemId;
-            var expert = item.Value.ExpertCraft;
-
-            var missionId = CosmicHelper.CurrentLunarMission;
-            var missionConfig = C.MissionConfig[missionId];
-
-            if (missionConfig.CraftSettings.TryGetValue(recipeId, out var recipeConfig))
-            {
-                if (EzThrottler.Throttle("Applying Config States", 1000))
-                {
-                    IceLogging.Info($"Applying config states for the following recipeID: {recipeId}");
-                    P.Artisan.CheckArtisanSettings((ushort)recipeId, CosmicHelper.CurrentLunarMission, expert, Mission_Settings.Mode == ModeSelect.LevelMode);
-                }
-            }
-            else
-            {
-                missionConfig.CraftSettings[recipeId] = new();
-                C.Save();
-            }
 
             if (EzThrottler.Throttle("Waiting X Amount of seconds for artisan", delay))
             {
                 throttleCounter += 1;
             }
-
-            if (throttleCounter >= 3)
+            if (throttleCounter >= 2)
             {
                 if (EzThrottler.Throttle("Artisan Crafting Task"))
                 {
-                    IceLogging.Debug($"Telling Artisan to craft: {itemId} -> {amount} times");
+                    IceLogging.Debug($"Telling Artisan to craft: {craftId} -> {amount} times");
                     P.Artisan.CraftItem(craftId, amount);
                 }
 
@@ -110,9 +90,7 @@ namespace ICE.Scheduler.Tasks
         private static bool? CheckMaterials()
         {
             var id = CosmicHelper.CurrentLunarMission;
-            var mission = CosmicHelper.SheetMissionDict[id];
-
-            bool provisional = mission.IsProvisional;
+               var mission = CosmicHelper.SheetMissionDict[id];
 
             if (!P.Artisan.IsBusy())
             {
@@ -140,14 +118,15 @@ namespace ICE.Scheduler.Tasks
                             // you don't have enough of the pre-crafts to craft the main item. 
                             // going to tell artisan to just kick it into gear
                             var craftAmount = mainCraft.Value.RequiredAmount - mainItemCount;
-                            InsertArtisanWait(mainCraft, craftAmount);
+                            InsertArtisanWait(mainCraft.Key, craftAmount);
                             IceLogging.Info($"Telling artisan to craft: {mainCraft.Value.ItemId} -> {craftAmount}", "[Task Craft: Check Materials]");
                             return true;
                         }
                         else
                         {
                             // you have enough of the main hand item. But you still are crafting. So time to just craft 1 more
-                            InsertArtisanWait(mainCraft, 1);
+                            P.Artisan.CraftItem(mainCraft.Key, 1);
+                            InsertArtisanWait(mainCraft.Key, 1);
                             IceLogging.Info($"Current item count of: {mainCraft.Value.ItemId} | {mainItemCount}");
                             IceLogging.Info($"Telling artisan to craft: {mainCraft.Value.ItemId} -> 1", "[Task Craft: Check Materials]");
                             return true;
@@ -166,8 +145,8 @@ namespace ICE.Scheduler.Tasks
                         if (craftAmount < 1)
                             craftAmount = 1;
 
-                        bool SpecialExpert = preCraft.Value.ExpertCraft && provisional;
-                        InsertArtisanWait(preCraft, craftAmount);
+                        P.Artisan.CraftItem(preCraft.Key, craftAmount);
+                        InsertArtisanWait(preCraft.Key, craftAmount);
                         IceLogging.Info($"Found a material that still needed to be crafted", "[Task Craft: Check Materials]");
                         return true;
                     }
@@ -194,8 +173,7 @@ namespace ICE.Scheduler.Tasks
                             var craftMaterial = ExcelHelper.RecipeSheet.GetRow(craft.Key).Ingredient[0].RowId;
                             if (PlayerHelper.GetItemCount(craftMaterial, out var itemAmount) && itemAmount >= reqAmount)
                             {
-                                bool SpecialExpert = craft.Value.ExpertCraft && provisional;
-                                InsertArtisanWait(craft, reqAmount);
+                                InsertArtisanWait(craft.Key, reqAmount);
                                 IceLogging.Info($"Telling artisan to craft: {craft.Value.ItemId} -> {reqAmount}", "[Craft: No Pre-Mats]");
                                 return true;
                             }
@@ -219,7 +197,7 @@ namespace ICE.Scheduler.Tasks
                     var moreCraftMaterial = ExcelHelper.RecipeSheet.GetRow(moreCraft.Key).Ingredient[0].RowId;
                     if (PlayerHelper.GetItemCount(moreCraftMaterial, out var moreItemAmount) && moreItemAmount >= AdditionalItem)
                     {
-                        InsertArtisanWait(moreCraft, AdditionalItem);
+                        InsertArtisanWait(moreCraft.Key, AdditionalItem);
                         IceLogging.Info($"Telling artisan to craft: {moreCraft.Value.ItemId} -> {AdditionalItem}", "[Craft: No Pre-Mats]");
                         return true;
                     }

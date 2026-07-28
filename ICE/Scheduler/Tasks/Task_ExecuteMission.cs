@@ -1,5 +1,14 @@
 ﻿using ECommons.GameHelpers;
+using ICE.Config;
+using ICE.Utilities.Cosmic;
 using ICE.Utilities.Cosmic_Helper;
+using ICE.Utilities.GatheringHelper;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
 
 namespace ICE.Scheduler.Tasks
 {
@@ -20,28 +29,13 @@ namespace ICE.Scheduler.Tasks
                 var mission = CosmicHelper.SheetMissionDict[missionId];
                 bool fishingMission = mission.Jobs.Contains(18);
                 bool gatherMission = mission.Jobs.Contains(16) || mission.Jobs.Contains(17);
-                bool craftMission = mission.Jobs.Any(x => CosmicHelper.CrafterJobList.Contains(x));
+                bool craftMission = mission.Jobs.Overlaps(CosmicHelper.CrafterJobList);
 
                 C.MissionConfig.TryGetValue(missionId, out var config);
                 bool dualClass = (gatherMission && craftMission) || (fishingMission && craftMission);
 
-                bool notUpdatedFisher = !P.AutoHook.UpdatedPlugin() && CosmicMoonRegistry.Auxesia.TerritoryId == Player.Territory.RowId && mission.Jobs.Contains(18);
-
-                if (C.OnlyGrabMission_Debug || UnsupportedMissions.Ids.Contains(missionId) || notUpdatedFisher)
+                if (C.OnlyGrabMission || (config != null && config.ManualMode) || UnsupportedMissions.Ids.Contains(missionId))
                 {
-                    if (notUpdatedFisher && P.AutoHook.Installed)
-                    {
-                        string message = $"[I.C.E.] You didn't read the little warning in the mission setup\n" +
-                            "You need to update autohook for you to be able to fish here on Auxesia.\n" +
-                            "Please swap to testing version";
-                        IceLogging.Error($"{message}", "Execute Mission");
-                        Svc.Chat.Print(new()
-                        {
-                            Type = Dalamud.Game.Text.XivChatType.ErrorMessage,
-                            Message = message,
-                        });
-                        Svc.Toasts.ShowError($"{message}");
-                    }
                     SchedulerMain.State = IceState.ManualMode;
                 }
                 else if (dualClass)
@@ -52,16 +46,9 @@ namespace ICE.Scheduler.Tasks
                     {
                         if (config.Use_BuildinPreset)
                         {
-							IceLogging.Debug("Use Built-In Presets Checked. Resetting/Importing presets.");
                             P.AutoHook.DeleteAllAnonymousPresets();
                             FishingTask(missionId);
                         }
-						else
-						{
-							IceLogging.Debug("Use Built-In Presets Unchecked. Setting configured preset.");
-							string presetName = C.MissionConfig[CosmicHelper.CurrentLunarMission].AutoHookPresetName;
-							P.AutoHook.SetPreset(presetName);
-						}
                     }
                 }
                 else if (fishingMission)
@@ -71,13 +58,11 @@ namespace ICE.Scheduler.Tasks
                     if (missionConfig.Use_BuildinPreset)
                     {
                         // Using the build in presets that are included in the plugin.
-						IceLogging.Debug("Use Built-In Presets Checked. Resetting/Importing presets.");
                         P.AutoHook.DeleteAllAnonymousPresets();
                         FishingTask(missionId);
                     }
                     else
                     {
-						IceLogging.Debug("Use Built-In Presets Unchecked. Setting configured preset.");
                         string presetName = missionConfig.AutoHookPresetName;
                         P.AutoHook.SetPreset(presetName);
                     }
@@ -122,22 +107,32 @@ namespace ICE.Scheduler.Tasks
         }
         private static void ImportPresetsSequentially(uint missionId)
         {
-            var presetList = CosmicHelper.SheetMissionDict[missionId].Fish_Presets;
+            bool? ImportOtherPresets(string preset)
+            {
+                P.AutoHook.CreateAndSelectAnonymousPreset(preset);
+                return true;
+            }
 
-            if (presetList.Count == 0)
+            var presetList = GatheringUtil.FishingPreset[missionId];
+            var presets = presetList.FishingPreset.ToList();
+
+            if (presets.Count == 0)
                 return;
 
-            var preset = presetList[0];
-            if (preset.StartsWith("AHFOLDER"))
+            IceLogging.Debug($"Current Fish Preset Count for [{missionId}]: {presets.Count}");
+
+            // Import first preset immediately
+            P.AutoHook.CreateAndSelectAnonymousPreset(presets[0]);
+
+            // Queue remaining presets with delays
+            for (int i = 1; i < presets.Count; i++)
             {
-                IceLogging.Verbose("We found a folder! We're going to import that", "AH Import");
-                P.AutoHook.CreateAndSelectAnonymousFolder(preset);
-            }
-            else
-            {
-                IceLogging.Verbose("Basic Fishing preset (bless) single import it is", "AH Import");
-                P.AutoHook.CreateAndSelectAnonymousPreset(preset);
+                var preset = presets[i]; // Capture for closure
+
+                P.TaskManager.EnqueueDelay(100);
+                P.TaskManager.Enqueue(() => ImportOtherPresets(preset));
             }
         }
+
     }
 }

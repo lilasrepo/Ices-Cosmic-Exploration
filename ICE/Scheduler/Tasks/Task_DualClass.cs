@@ -2,9 +2,16 @@
 using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using ICE.Ui.Debug_Tabs.Debug_Ui;
+using ICE.Config;
+using ICE.Ui.DebugWindowTabs;
 using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.GatheringHelper;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection.Metadata.Ecma335;
+using System.Text;
+using System.Threading.Tasks;
 using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
 
 namespace ICE.Scheduler.Tasks
@@ -43,12 +50,12 @@ namespace ICE.Scheduler.Tasks
             var gatherProfileId = C.MissionConfig[id].GProfileId;
             var dualCraftAmount = 3;
 
-            if (missionConfig.TurninGoal == TurninState.Gold)
+            if (missionConfig.TurninGold || missionConfig.AutoTurnin)
             {
                 // Currently, gold needs x3 of the items
                 dualCraftAmount = 3;
             }
-            else if (missionConfig.TurninGoal == TurninState.Silver)
+            else if (missionConfig.TurninSilver)
             {
                 // Currently, silver needs x2 of the items
                 dualCraftAmount = 2;
@@ -106,14 +113,14 @@ namespace ICE.Scheduler.Tasks
                     if (EzThrottler.Throttle("Closing Gathering Window"))
                         ECommons.Automation.Callback.Fire(gather, true, -1);
                 }
-                else if ((uint)Player.Job == 18)
+                else if (Player.JobId == 18)
                 {
                     StopFishing();
                 }
                 return false;
             }
 
-            if ((uint)Player.Job != crafterJobId)
+            if (Player.JobId != crafterJobId)
             {
                 if (EzThrottler.Throttle("Swapping to crafter job"))
                     GearsetHandler.TaskClassChange((Job)crafterJobId);
@@ -166,15 +173,15 @@ namespace ICE.Scheduler.Tasks
                 P.TaskManager.Enqueue(() => GatheringInteraction(), "Interacting with the gathering node");
                 return true;
             }
-            else if ((uint)Player.Job != gatheringJobId)
+            else if (Player.JobId != gatheringJobId)
             {
                 if (EzThrottler.Throttle("Swapping to crafter job"))
                     GearsetHandler.TaskClassChange((Job)gatheringJobId);
                 return false;
             }
-            else if ((uint)Player.Job == 16 || (uint)Player.Job == 17)
+            else if (Player.JobId == 16 || Player.JobId == 17)
             {
-                bool selfRepairGather = Char_Info.SelfRepairGather && PlayerHelper.NeedsRepair(Char_Info.RepairPercent);
+                bool selfRepairGather = C.SelfRepairGather && PlayerHelper.NeedsRepair(C.RepairPercent);
 
                 if (selfRepairGather)
                 {
@@ -193,10 +200,10 @@ namespace ICE.Scheduler.Tasks
                 P.TaskManager.Enqueue(() => Task_Gather.PathandCheckNode(), "Pathing to the gathering node");
                 return true;
             }
-            else if ((uint)Player.Job == 18)
+            else if (Player.JobId == 18)
             {
                 IceLogging.Info("We're on a fishing job, so going fishing.", handle);
-                bool selfRepairGather = Char_Info.SelfRepairGather && PlayerHelper.NeedsRepair(Char_Info.RepairPercent);
+                bool selfRepairGather = C.SelfRepairGather && PlayerHelper.NeedsRepair(C.RepairPercent);
 
                 if (selfRepairGather)
                 {
@@ -270,7 +277,7 @@ namespace ICE.Scheduler.Tasks
 
             var collectorBuffs = GatheringUtil.GathCollectableBuffs;
             var collectorAction = GatheringUtil.GathCollectableActions;
-            var jobId = (uint)Player.Job;
+            var jobId = Player.JobId;
 
             if (P.Navmesh.IsRunning())
             {
@@ -302,7 +309,7 @@ namespace ICE.Scheduler.Tasks
                                 bool missingDur = gather.CurrentIntegrity != gather.TotalIntegrity;
                                 int boonChance = gather.GatheredItems.FirstOrDefault().BoonChance;
 
-                                bool useBuff = Task_Gather.CanUseGatheringAction(key, configId, missingDur, gather.TotalIntegrity, gather.CurrentIntegrity, boonChance);
+                                bool useBuff = Task_Gather.CanUseGatheringAction(key, configId, missingDur, boonChance);
                                 if (EzThrottler.Throttle($"Checking buff: {key}"))
                                 {
                                     IceLogging.Debug($"Action name: {key} | Using? {useBuff}");
@@ -312,7 +319,7 @@ namespace ICE.Scheduler.Tasks
                                     if (EzThrottler.Throttle($"Using Gathering Action: {key}"))
                                     {
                                         IceLogging.Debug($"Using the following action: {key} in full durability section", debugOnly: true);
-                                        var actionId = gathActions[key].ClassAction[jobId];
+                                        var actionId = gathActions[key].ClassAction[jobId].ActionId;
                                         ActionManager.Instance()->UseAction(ActionType.Action, actionId);
                                         Mission_Settings.SkillUseAmount[key] += 1;
                                     }
@@ -370,7 +377,7 @@ namespace ICE.Scheduler.Tasks
                 _fishingDebug = new FishingDebug();
             }
 
-            if (CosmicHelper.CurrentBait() == 0)
+            if (CosmicHelper.CurrentBait == 0)
             {
                 if (EzThrottler.Throttle("Equipping bait"))
                 {
@@ -427,7 +434,7 @@ namespace ICE.Scheduler.Tasks
             else
             {
                 // Means we are fishing, all we need to do is enable autohook then wait for us to get the amount of fish we need
-                P.AutoHook.Ah_State(true);
+                P.AutoHook.SetPluginState(true);
                 IceLogging.Info("We're starting to fish. So kicking it over to checking the fish items", handle);
                 P.TaskManager.Insert(() => CheckItems(), "Checking for items to meet the quantity set", Utils.TaskConfig);
                 return true;
@@ -459,12 +466,12 @@ namespace ICE.Scheduler.Tasks
                     // Once we get the initial multiplier amount, should only go for x1 more for the crafts
 
                     var itemAmount = 1;
-                    if (missionConfig.TurninGoal == TurninState.Gold)
+                    if (missionConfig.TurninGold || missionConfig.AutoTurnin)
                     {
                         // Currently, gold needs x3 of the items
                         itemAmount = 3;
                     }
-                    else if (missionConfig.TurninGoal == TurninState.Silver)
+                    else if (missionConfig.TurninSilver)
                     {
                         // Currently, silver needs x2 of the items
                         itemAmount = 2;

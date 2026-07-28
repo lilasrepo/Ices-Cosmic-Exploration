@@ -2,10 +2,9 @@
 using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
-using ICE.Ui.Debug_Tabs.Debug_Ui;
+using ICE.Ui.DebugWindowTabs;
 using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.GatheringHelper;
-using TerraFX.Interop.Windows;
 using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
 using static ICE.Utilities.GatheringHelper.GatheringUtil;
 
@@ -29,161 +28,8 @@ namespace ICE.Scheduler.Tasks
             // if craft not required, fish
             // wait for fishing to be done
 
-            P.TaskManager.EnqueueMulti
-                (
-                    new(() => Task_CheckScore.Fish(), "Checking Score: Fishing"),
-                    new(() => Task_Gather.UseFood(), "Checking for food usage"),
-                    new(() => FishCheckV2(), "Checking Fishing State")
-                );
-        }
-
-        private static int StartedFishing = 0;
-        private static int SafetyThrottle = 0;
-
-        private static unsafe bool? FishCheckV2()
-        {
-            string handle = "Fishing Task: State Check";
-            if (Svc.Condition[ConditionFlag.Fishing])
-            {
-                IceLogging.Info("We're currently in the middle of fishing, so we're going to wait for us to complete");
-                StartedFishing = 0;
-                P.TaskManager.Enqueue(() => FinishFishing(), "Waiting for fishing to complete");
-                SafetyThrottle = 0;
-                return true;
-            }
-            else
-            {
-                if (EzThrottler.Throttle("Delay Throttle", 200))
-                {
-                    SafetyThrottle += 1;
-                }
-                if (SafetyThrottle < 2)
-                    return false;
-
-                if (EzThrottler.Throttle("Checking fishing state"))
-                    IceLogging.Verbose("We're not currently fishing. Checking to see what we should do", handle);
-
-                if (Player.Mounted || Player.IsJumping)
-                {
-                    if (EzThrottler.Throttle("Log message: Jump/Dismount", 1000))
-                        IceLogging.Verbose("We're in the middle of dismounting/jumping, waiting");
-
-                    Utils.Dismount();
-                    return false;
-                }
-
-                if (Svc.Condition[ConditionFlag.ExecutingGatheringAction])
-                {
-                    if (EzThrottler.Throttle("Gathering Action Execution", 2000))
-                        IceLogging.Info("We're currently executing some gathering action, so waiting");
-
-                    return false;
-                }
-
-                var hasBait = false;
-                uint firstBait = 0;
-                foreach (var bait in GatheringUtil.MoonBaits)
-                {
-                    foreach (var baitId in bait.Value)
-                    {
-                        if (PlayerHelper.GetItemCount(baitId, out var baitCount) && baitCount > 0)
-                        {
-                            hasBait = true;
-                            firstBait = baitId;
-                            break;
-                        }
-                    }
-                    if (hasBait) break;
-                }
-
-                if (!hasBait)
-                {
-                    IceLogging.Info("We are reporting to be out of bait, proceeding to abandon/turnin mission");
-                    SchedulerMain.State = IceState.AbandonMission;
-                    SafetyThrottle = 0;
-                    P.AutoHook.Ah_State(false);
-                    return true;
-                }
-
-                if (CosmicHelper.CurrentMissionInfo.Attributes.HasFlag(MissionAttributes.Collectables) && !PlayerHelper.HasStatusId(805))
-                {
-                    uint fishCollectable = 4101;
-
-                    if (EzThrottler.Throttle("Collectable message"))
-                    {
-                        IceLogging.Verbose("We might be missing collectors glove? Or it might still be being applied by autohook. Please give it time", handle);
-                    }
-                    if (PlayerHelper.CanUseAction(fishCollectable))
-                    {
-                        if (EzThrottler.Throttle("Attempting to turn on collectability"))
-                            ActionManager.Instance()->UseAction(ActionType.Action, fishCollectable);
-                    }
-                    return false;
-                }
-                if (_fishingDebug == null)
-                {
-                    _fishingDebug = new FishingDebug();
-                }
-
-                if (_fishingDebug.IsFishable())
-                {
-                    var currentSpot = GetCurrentFishingSpot();
-                    if (EzThrottler.Throttle("Fishable Location message"))
-                    {
-                        if (currentSpot != null)
-                        {
-                            IceLogging.Verbose("We were told we're in a fishable location, so going to report back we are suppose to be able to fish\n" +
-                                               $"Current spot: {currentSpot.FishingSpot:N2}", handle);
-                        }
-                        else
-                        {
-                            IceLogging.Verbose($"We are currently in a fishable spot... but the data isn't loaded correctly? MissionID: {CosmicHelper.CurrentLunarMission}", handle);
-                        }
-                    }
-
-                    if (EzThrottler.Throttle("Start Fishing: AH", 500))
-                    {
-                        IceLogging.Verbose("We are telling autohook to start fishing via IPC...", handle);
-                        P.AutoHook.Ah_State(true);
-                    }
-
-                    if (EzThrottler.Throttle("Started Fishing Throttle", 500))
-                    {
-                        IceLogging.Verbose($"+1 to waiting for fishing to actually start [Might be waiting on gp/buffs]... {StartedFishing}", handle);
-                        Svc.Commands.ProcessCommand("/ahstart");
-                    }
-                }
-                else
-                {
-                    IceLogging.Verbose("We apperently aren't facing toward the fishing hole... or not close enough to one that we can actually start. So going to attempt to fix it", handle);
-                    if (_fishingDebug.FindFishableLocation(out var fishablePos, searchSteps: 64))
-                    {
-                        IceLogging.Info("We're not in a fishable angle, so going to face one", handle);
-                        P.TaskManager.Enqueue(() => FacePosition(fishablePos.Value));
-                        SafetyThrottle = 0;
-                        return true;
-                    }
-                    else
-                    {
-                        IceLogging.Debug("Our current fishing position isn't viable. So going to move to the next fishing spot");
-                        var mission = CosmicHelper.CurrentMissionInfo;
-                        var flag = mission.MapPosition;
-                        var territoryId = mission.TerritoryId;
-
-                        var nextFishingSpot = GetNextFishingSpot(territoryId, flag, Player.Position);
-                        if (nextFishingSpot != null)
-                        {
-                            IceLogging.Info($"We found another fishing spot to move to! {nextFishingSpot.FishingSpot} | moving to it");
-                            P.TaskManager.Tasks.Clear();
-                            P.TaskManager.Enqueue(() => InitiateMoving(nextFishingSpot.FishingSpot), "Vnav moving to fishing");
-                            SafetyThrottle = 0;
-                            return true;
-                        }
-                    }
-                }
-
-                return false;
-            }
+            P.TaskManager.Enqueue(() => Task_CheckScore.Fish());
+            P.TaskManager.Enqueue(() => FishingCheck());
         }
 
         private static int BaitCounter = 0;
@@ -208,7 +54,7 @@ namespace ICE.Scheduler.Tasks
             }
             bool hasBait = false;
 
-            if (CosmicHelper.CurrentBait() == 0)
+            if (CosmicHelper.CurrentBait == 0)
             {
                 if (EzThrottler.Throttle("Equipping bait"))
                 {
@@ -271,7 +117,7 @@ namespace ICE.Scheduler.Tasks
             {
                 if (!_fishingDebug.IsFishable())
                 {
-                    if (_fishingDebug.FindFishableLocation(out var fishablePos, searchSteps: 64))
+                    if (_fishingDebug.FindFishableLocation(out var fishablePos, searchSteps:64))
                     {
                         IceLogging.Info("We're not in a fishable angle, so going to face one", handle);
                         P.TaskManager.Tasks.Clear();
@@ -326,12 +172,30 @@ namespace ICE.Scheduler.Tasks
             else
             {
                 // Means we are fishing, all we need to do is enable autohook then wait for us to get the amount of fish we need
-                P.AutoHook.Ah_State(true);
+                P.AutoHook.SetPluginState(true);
                 IceLogging.Info("We're starting to fish. So kicking it over to checking the fish items", handle);
-                P.TaskManager.Insert(() => FinishFishing(), "Waiting till we actually start fishing", Utils.TaskConfig);
+                P.TaskManager.Insert(() => WaitToStartFishing(), "Waiting till we actually start fishing", Utils.TaskConfig);
                 BaitCounter = 0;
                 return true;
             }
+        }
+
+        private static unsafe bool? WaitToStartFishing()
+        {
+            if (Svc.Condition[ConditionFlag.Fishing])
+            {
+                IceLogging.Info("We've started fishing, just going to wait for it to finish", "[Fishing: Waiting]");
+                P.TaskManager.Insert(() => FinishFishing(), "Waiting for fishing to finish", Utils.TaskConfig);
+                return true;
+            }
+            if (!Svc.Condition[ConditionFlag.Gathering])
+            {
+                IceLogging.Info("Somehow, we've gotten here and we're not fishing?? Going to check the score for a timer check", "[Fishing: Waiting]");
+                P.TaskManager.Tasks.Clear();
+                return true;
+            }
+
+            return false;
         }
 
         private static int collectableCounter = 0;
@@ -366,6 +230,7 @@ namespace ICE.Scheduler.Tasks
 
             return false;
         }
+
         public static unsafe bool? FacePosition(Vector3 pos, float tolerance = 0.1f)
         {
             float currentRotation = Player.Rotation;
@@ -445,21 +310,6 @@ namespace ICE.Scheduler.Tasks
 
             // If no close spot found, return the first entry
             return spots[0];
-        }
-        public static FisherSpotInfo? GetCurrentFishingSpot()
-        {
-            var zone = Player.Territory.RowId;
-            var mission = CosmicHelper.CurrentMissionInfo;
-            var flag = mission.MapPosition;
-
-            // Check if the zone and flag exist
-            if (!MoonFishingLocations.TryGetValue(zone, out var zoneData) || !zoneData.TryGetValue(flag, out var spots) || spots.Count == 0)
-            {
-                return null;
-            }
-
-            var closestSpot = spots.MinBy(x => Player.DistanceTo(x.FishingSpot));
-            return closestSpot;
         }
         public static bool? InitiateMoving(Vector3 fishingPos)
         {

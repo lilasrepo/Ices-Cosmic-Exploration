@@ -1,6 +1,7 @@
 ﻿using FFXIVClientStructs.FFXIV.Client.Game.WKS;
-using ICE.Utilities.Cosmic_Helper;
-using System.Collections.Generic;namespace ICE.Ui
+using Lumina.Excel.Sheets;
+using System.Collections.Generic;
+namespace ICE.Ui
 {
     internal class Relic_XP
     {
@@ -21,10 +22,17 @@ using System.Collections.Generic;namespace ICE.Ui
             var job = selectedJob;
             var toolClassId = (byte)(job - 7);
             var stage = wksManager->ResearchModule->CurrentStages[toolClassId - 1];
+            var nextstate = wksManager->ResearchModule->UnlockedStages[toolClassId - 1];
+
+            // Unsure... why this is here? 
+            if (Svc.Data.GetExcelSheet<WKSCosmoToolClass>().TryGetRow(toolClassId, out var row))
+            {
+
+            }
 
             Dictionary<uint, XPType> XPTable = new Dictionary<uint, XPType>();
 
-            for (byte type = 1; type < 7; type++)
+            for (byte type = 1; type < 6; type++)
             {
                 if (!wksManager->ResearchModule->IsTypeAvailable(toolClassId, type))
                     break;
@@ -46,8 +54,6 @@ using System.Collections.Generic;namespace ICE.Ui
             }
 
             bool MaxStage = XPTable.Where(x => x.Value.NeededXP != 0).Count() == 0;
-
-            var maxRelicStage = CosmicMoonRegistry.GetMaxRelicStage((uint)Svc.ClientState.TerritoryType);
 
             ImGui.Text($"Stage: {stage}");
             if (MaxStage)
@@ -75,12 +81,10 @@ using System.Collections.Generic;namespace ICE.Ui
                     xpType = "IV";
                 else if (type.Key == 5)
                     xpType = "V";
-                else if (type.Key == 6)
-                    xpType = "VI";
                 else
                     xpType = "???";
 
-                if (stage != maxRelicStage)
+                if (stage != 14)
                 {
                     DrawXPBar($"Type: {xpType}", current, needed, size, max);
                 }
@@ -91,6 +95,12 @@ using System.Collections.Generic;namespace ICE.Ui
             }
         }
 
+        public static void DrawScoreBar(Vector2 size, bool useSelectedJob = false, uint jobId = 0)
+        {
+            var (classScore, cappedClassScore, totalScores, classId) = CosmicHelper.GetCosmicClassScores(useSelectedJob, jobId);
+            DrawXPBar("Score", (uint)classScore, 0, size, 500_000);
+        }
+
         public static void DrawXPBar(string label, uint currentXP, uint neededXP, Vector2 size, uint maxXP = 0)
         {
             // Display text - keep showing current/needed unless neededXP is 0
@@ -98,7 +108,7 @@ using System.Collections.Generic;namespace ICE.Ui
                 ? $"{label}: {currentXP:N0} / {maxXP:N0}"
                 : $"{label}: {currentXP:N0} / {neededXP:N0}";
 
-            ImGui.TextWrapped(displayText);
+            ImGui.Text(displayText);
 
             // Draw bar
             var pos = ImGui.GetCursorScreenPos();
@@ -214,7 +224,7 @@ using System.Collections.Generic;namespace ICE.Ui
             foreach (var crafterJob in CosmicHelper.CrafterJobList)
             {
                 uint classScore = 0;
-                var score = wksManager->State.Scores;
+                var score = wksManager->Scores;
                 int jobId = (int)crafterJob;
                 classScore = (uint)score[jobId-8];
                 classScore = Math.Min(500_000, classScore);
@@ -227,7 +237,7 @@ using System.Collections.Generic;namespace ICE.Ui
             foreach (var gatherJob in CosmicHelper.GatheringJobList)
             {
                 uint classScore = 0;
-                var score = wksManager->State.Scores;
+                var score = wksManager->Scores;
                 int jobId = (int)gatherJob;
                 classScore = (uint)score[jobId-8];
                 classScore = Math.Min(500_000, classScore);

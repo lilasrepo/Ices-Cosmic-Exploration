@@ -1,45 +1,30 @@
-﻿using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Bindings.ImPlot;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
 using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game;
-using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.GatheringHelper;
-using ICE.Utilities.GatheringHelper.RouteLoader;
+using Microsoft.VisualBasic.ApplicationServices;
 using System.Collections.Generic;
+using System.ComponentModel.Design.Serialization;
+using YamlDotNet.Core.Tokens;
 using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
-using static ICE.ConfigFiles.Config;
-using static ICE.Ui.MainUi.Settings.GatherSettings;
-using MissionRank = FFXIVClientStructs.FFXIV.Client.Game.WKS.WKSMissionModule.MissionRank;
 
 namespace ICE.Scheduler.Tasks
 {
     internal static class Task_Gather
     {
-        private static int _lastCollectability = -1;
-        private static DateTime _lastCollectProgress = DateTime.MinValue;
 
         public static void Enqueue()
         {
-            if (Svc.Condition[ConditionFlag.Gathering])
+            if (GenericHelpers.TryGetAddonMaster<Gathering>("Gathering", out var gather) && gather.IsAddonReady || GenericHelpers.TryGetAddonMaster<GatheringMasterpiece>("GatheringMasterpiece", out var collectable) && collectable.IsAddonReady)
             {
                 IceLogging.Debug("Current in a gathering session");
                 Task_CheckScore.Enqueue();
-                P.TaskManager.Enqueue(() => GatherInteractV2(), "Interacting with gathering menu", Utils.TaskConfig);
-            }
-            else if (C.Gather_NoNav)
-            {
-                P.TaskManager.EnqueueDelay(200);
-                if (CosmicHelper.SheetMissionDict[CosmicHelper.CurrentLunarMission].Attributes.HasFlag(MissionAttributes.ReducedItems))
-                {
-                    Task_CheckScore.Enqueue();
-                    P.TaskManager.Enqueue(() => CheckReduceMission(), "Checking to see if we need to reduce items");
-                    P.TaskManager.EnqueueDelay(500);
-                    Task_CheckScore.Enqueue();
-                }
-                P.TaskManager.Enqueue(() => Mission_Settings.ResetCollectableState());
-                P.TaskManager.Enqueue(() => UseFood());
+                P.TaskManager.Enqueue(() => GatheringInteraction(), Utils.TaskConfig);
             }
             else
             {
@@ -63,268 +48,26 @@ namespace ICE.Scheduler.Tasks
             }
         }
 
-        private static int GatherDelayThrottle = 0;
-        private static Random random = new();
-
-        public static bool? GatherInteractV2()
-        {
-            string tag = "Gather: Gather Interacting";
-
-            bool CheckDelay()
-            {
-                if (C.Delay_Gather)
-                {
-                    var delay = random.Next(500, 1000);
-                    if (EzThrottler.Throttle("Gather Delay", delay))
-                        GatherDelayThrottle += 1;
-
-                    if (GatherDelayThrottle < 2)
-                    {
-                        if (EzThrottler.Throttle("Waiting for throttle to pass by"))
-                            IceLogging.Verbose("Gather Delay", tag);
-                        return true;
-                    }
-                    else
-                    {
-                        if (EzThrottler.Throttle("Ready for gathering"))
-                            IceLogging.Verbose("No delay is activated for gathering, going to just go ahead and shoot", tag);
-                        return false;
-                    }
-
-                }
-                else
-                {
-                    return false;
-                }
-            }
-
-            var missionInfo = CosmicHelper.CurrentMissionInfo;
-            bool collectableItem = missionInfo.Attributes.HasFlag(MissionAttributes.Collectables);
-            bool reduceItems = missionInfo.Attributes.HasFlag(MissionAttributes.ReducedItems);
-
-            if (Svc.Condition[ConditionFlag.Gathering])
-            {
-                // We should always have this condition up while we're gathering. Even if a revisit happens
-                if (!Svc.Condition[ConditionFlag.ExecutingGatheringAction])
-                {
-                    // This should prevent us from actually attempting to do another gathering action, while we are currently doing one
-                    if (GenericHelpers.TryGetAddonMaster<Gathering>("Gathering", out var gather) && gather.IsAddonReady)
-                    {
-                        if (EzThrottler.Throttle("Log message"))
-                        {
-                            IceLogging.Debug($"Collectable: {collectableItem} | Reduce: {reduceItems}");
-                        }
-
-                        if (reduceItems || (collectableItem))
-                        {
-                            // We need to find an item where it's a collectable so we can just initiate the gathering window
-                            var item = gather.GatheredItems.Where(x => x.IsCollectable).FirstOrDefault();
-                            if (item != null)
-                            {
-                                if (EzThrottler.Throttle("Collectable item select"))
-                                {
-                                    item.Gather();
-                                    Mission_Settings.Collectable_BuffCount = GatheringUtil.CollectStandardCharges();
-                                    IceLogging.Debug($"Gathering {item.ItemName} for collectability");
-                                }
-                            }
-                        }
-                        else
-                        {
-                            var configId = C.MissionConfig[CosmicHelper.CurrentLunarMission].GProfileId;
-
-                            // just a normal item to gather. so we're just going to do our normal gathering process
-                            bool missingDur = gather.CurrentIntegrity != gather.TotalIntegrity;
-                            var testItem = gather.GatheredItems.Where(x => x.ItemID != 0).FirstOrDefault();
-                            int gatherChance = testItem.GatherChance;
-                            int boonChance = testItem.BoonChance;
-                            int playerGp = PlayerHelper.GetGp();
-
-                            if (CheckDelay())
-                                return false;
-
-                            if (UseGatherAction(configId, gatherChance, boonChance, gather.CurrentIntegrity, gather.TotalIntegrity, playerGp))
-                            {
-                                return false;
-                            }
-
-                            // Find the item with the largest deficit
-                            var itemToGather = CosmicHelper.CurrentMissionInfo.Gathering_Min
-                                .Select(x => new
-                                {
-                                    ItemId = x.Key,
-                                    Required = x.Value,
-                                    Current = PlayerHelper.GetItemCount(x.Key, out var count) ? count : 0,
-                                    Deficit = x.Value - (PlayerHelper.GetItemCount(x.Key, out count) ? count : 0)
-                                })
-                                .Where(x => x.Deficit > 0) // Only items we still need
-                                .OrderByDescending(x => x.Deficit) // Sort by largest deficit first
-                                .FirstOrDefault();
-
-                            if (itemToGather != null)
-                            {
-                                if (EzThrottler.Throttle("Gathering Item"))
-                                {
-                                    gather.GatheredItems
-                                        .FirstOrDefault(x => x.ItemID == itemToGather.ItemId)
-                                        ?.Gather();
-                                }
-                                return false;
-                            }
-                            else
-                            {
-                                gather.GatheredItems
-                                    .Where(x => x.ItemID != 0)
-                                    .Where(x => !x.IsCollectable)
-                                    .FirstOrDefault()
-                                    .Gather();
-                                return false;
-                            }
-                        }
-                    }
-                    else if (GenericHelpers.TryGetAddonMaster<GatheringMasterpiece>("GatheringMasterpiece", out var collectable) && collectable.IsAddonReady)
-                    {
-                        // this is all nice and tidy in one little function. Well that is split across 3 other ones but reguardless the general gathering task will be completed via this.
-                        if (Mission_Settings.item_collectableId != collectable.ItemID)
-                        {
-                            IceLogging.Debug($"Setting Mission CollectableId to: {collectable.ItemID}", "[Gather: Collectable Interacting]");
-                            Mission_Settings.item_collectableId = collectable.ItemID;
-                        }
-
-                        if (CheckDelay())
-                            return false;
-
-                        CollectableGather(collectable);
-                    }
-                }
-                else
-                {
-                    IceLogging.Verbose("Currently executing a gathering action, waiting patiently", tag);
-                    GatherDelayThrottle = 0;
-                    return true;
-                }
-            }
-            else
-            {
-                GreaterReachCount = 0;
-                HadGreaterReach = false;
-                GatherDelayThrottle = 0;
-                return true;
-            }
-
-            return false;
-        }
-        public static unsafe void CollectableGather(GatheringMasterpiece collectable)
-        {
-            var integrity = collectable.CurrentIntegrity;
-            var collect_Current = collectable.CurrentCollectability;
-            var collect_Max = collectable.MaxCollectability;
-            var collect_highGrade = collectable.HighCollectability;
-            var playerGp = PlayerHelper.GetGp();
-            bool missingDur = integrity < collectable.TotalIntegrity;
-
-            var config = C.MissionConfig[CosmicHelper.CurrentLunarMission];
-            var isMaster = CosmicHelper.CurrentMissionInfo.IsMaster;
-
-            // Track collectability progress to detect stuck rotations
-            if (collect_Current != _lastCollectability)
-            {
-                _lastCollectability = collect_Current;
-                _lastCollectProgress = DateTime.Now;
-            }
-            bool isStuck = _lastCollectProgress != DateTime.MinValue
-                        && (DateTime.Now - _lastCollectProgress).TotalSeconds > 5;
-
-            if (integrity > 1 && collect_Current < collect_highGrade && !isStuck)
-            {
-                // this is the rotation we should be aiming for in general...
-                // this should cover all baselines
-                if (!PlayerHelper.HasStatusId(3911))
-                {
-                    var currentCharge = GatheringUtil.CollectStandardCharges();
-
-                    if (currentCharge != 0 && (currentCharge >= Mission_Settings.Collectable_BuffCount || (config.TurninGoal == TurninState.Gold && isMaster)))
-                    {
-                        ActionManager.Instance()->UseAction(ActionType.GeneralAction, 27);
-                    }
-                    else if (CanUseCollectableAction("Scrutiny"))
-                    {
-                        UseCollectableBuff("Scrutiny");
-                    }
-                    else
-                    {
-                        UseCollectableAction("Meticulous");
-                    }
-                }
-                else
-                {
-                    // We currently have the buff. Time to math out which would be the best for what we need.
-                    var collect_Missing = collect_Max - collect_Current;
-                    var brazenPower = collectable.BrazenPowerMax;
-                    var meticulousPower = collectable.MeticulousPower;
-
-
-                    if (CanUseCollectableAction("Scrutiny"))
-                    {
-                        UseCollectableBuff("Scrutiny");
-                    }
-                    else if (collect_Missing <= meticulousPower)
-                    {
-                        UseCollectableAction("Meticulous");
-                    }
-                    else
-                    {
-                        UseCollectableAction("Brazen");
-                    }
-                }
-            }
-            else
-            {
-                if (isStuck)
-                    IceLogging.Debug("Collectable rotation stuck, falling through to collect");
-
-                // Reset progress tracking when we start collecting
-                _lastCollectability = -1;
-                _lastCollectProgress = DateTime.MinValue;
-
-                // if we've gotten this far, that means we're in a state that we should just be collecting
-                if (collectable.CurrentIntegrity == 1 && CanUseCollectableAction("BonusIntegrityChance", missingDur))
-                {
-                    if (EzThrottler.Throttle("Integrity bonus"))
-                        UseCollectableAction("BonusIntegrityChance");
-                }
-
-                else if (CanUseCollectableAction("BonusIntegrity", collectable.CurrentIntegrity == 1))
-                {
-                    if (EzThrottler.Throttle("Integrity bonus"))
-                        UseCollectableAction("BonusIntegrity");
-                }
-                else
-                {
-                    UseCollectableAction("Collect");
-                }
-            }
-        }
         public static bool? CheckCurrentLocation()
         {
             ThrottleMessage("- - - Check Gather Locations Task - - -", "[Check Gather Locations]");
 
             var zoneId = Player.Territory;
             var missionEntry = CosmicHelper.CurrentMissionInfo;
-            var gatherFile = GatheringRouteLoader.GetRoute(missionEntry.Gather_MapKey);
-            var gatherInfo = gatherFile?.Nodes;
+            var missionFlag = missionEntry.MapPosition;
+            var gatherInfo = GatheringRouteLoader.GetRoute(zoneId, missionFlag);
 
             if (gatherInfo != null)
             {
-                if (Mission_Settings.previousRouteId != missionEntry.Gather_MapKey)
+                if (Mission_Settings.previousMap != missionFlag)
                 {
                     // We're currently at a whole new area. So going to check the gathering nodes to see which one we're closest to
-                    Mission_Settings.previousRouteId = missionEntry.Gather_MapKey;
+                    Mission_Settings.previousMap = missionFlag;
                     var closestNodeIndex = gatherInfo.Select((node, index) => new { Node = node, Index = index })
-                                                     .Where(x => Svc.Objects.Any(obj => obj.ObjectKind == ObjectKind.GatheringPoint && obj.IsTargetable && obj.BaseId == x.Node.NodeId))
+                                                     .Where(x => Svc.Objects.Any(obj => obj.ObjectKind == ObjectKind.GatheringPoint && obj.IsTargetable && obj.DataId == x.Node.NodeId))
                                                      .OrderBy(x =>
                                                      {
-                                                         var gameObject = Svc.Objects.First(obj => obj.BaseId == x.Node.NodeId);
+                                                         var gameObject = Svc.Objects.First(obj => obj.DataId == x.Node.NodeId);
                                                          return Player.DistanceTo(gameObject.Position);
                                                      })
                                                      .Select(x => x.Index)
@@ -338,12 +81,8 @@ namespace ICE.Scheduler.Tasks
                     var closestDistance = gatherInfo.Where(x => Player.DistanceTo(x.Position) < 5).FirstOrDefault();
                     if (closestDistance == null)
                     {
-                        // We're currently too far from any node
-                        if (C.ClosestNodeSelection)
-                        {
-                            SetClosestTargetableNode(gatherInfo);
-                        }
-                        else if (Mission_Settings.nodeCounter >= gatherInfo.Count)
+                        // We're currently to far from any node. going to rely on the index to tell us where we should be
+                        if (Mission_Settings.nodeCounter >= gatherInfo.Count)
                         {
                             // resetting it back to 0 because we're outside the normal index array
                             Mission_Settings.nodeCounter = 0;
@@ -369,20 +108,13 @@ namespace ICE.Scheduler.Tasks
                         }
                         else
                         {
-                            if (C.ClosestNodeSelection)
-                            {
-                                SetClosestTargetableNode(gatherInfo);
-                            }
-                            else
-                            {
-                                // Node is not targetable, increment to next node
-                                Mission_Settings.nodeCounter++;
+                            // Node is not targetable, increment to next node
+                            Mission_Settings.nodeCounter++;
 
-                                // Check if we're out of bounds and wrap back to 0
-                                if (Mission_Settings.nodeCounter >= gatherInfo.Count)
-                                {
-                                    Mission_Settings.nodeCounter = 0;
-                                }
+                            // Check if we're out of bounds and wrap back to 0
+                            if (Mission_Settings.nodeCounter >= gatherInfo.Count)
+                            {
+                                Mission_Settings.nodeCounter = 0;
                             }
                             return true;
                         }
@@ -392,65 +124,24 @@ namespace ICE.Scheduler.Tasks
 
             return false;
         }
-        private static void SetClosestTargetableNode(List<NodeInfo> gatherInfo)
-        {
-            var closestIndex = gatherInfo.Select((node, index) => new { Node = node, Index = index })
-                                         .Where(x => Svc.Objects.Any(obj => obj.ObjectKind == ObjectKind.GatheringPoint && obj.IsTargetable && obj.BaseId == x.Node.NodeId))
-                                         .OrderBy(x =>
-                                         {
-                                             var gameObject = Svc.Objects.First(obj => obj.BaseId == x.Node.NodeId && obj.IsTargetable);
-                                             return Player.DistanceTo(gameObject.Position);
-                                         })
-                                         .Select(x => x.Index)
-                                         .FirstOrDefault(-1);
 
-            if (closestIndex >= 0)
-                Mission_Settings.nodeCounter = closestIndex;
-            else
-            {
-                // No targetable nodes loaded in object table - fall back to closest route position,
-                // but exclude nodes we know are depleted (in object table but not targetable)
-                var fallbackIndex = gatherInfo.Select((node, index) => new { Node = node, Index = index })
-                                              .Where(x =>
-                                              {
-                                                  var obj = Svc.Objects.FirstOrDefault(o => o.ObjectKind == ObjectKind.GatheringPoint && o.BaseId == x.Node.NodeId);
-                                                  return obj == null || obj.IsTargetable;
-                                              })
-                                              .OrderBy(x => Player.DistanceTo(x.Node.Position))
-                                              .Select(x => x.Index)
-                                              .FirstOrDefault(-1);
-
-                Mission_Settings.nodeCounter = fallbackIndex >= 0 ? fallbackIndex : 0;
-            }
-        }
-        private const float SmartRoutingThreshold = 50f;
         public static bool? PathandCheckNode()
         {
             var zoneId = Player.Territory;
             var missionEntry = CosmicHelper.CurrentMissionInfo;
-            var gatherFile = GatheringRouteLoader.GetRoute(missionEntry.Gather_MapKey);
-            var gatherInfo = gatherFile?.Nodes;
-
-            if (gatherInfo == null || gatherInfo.Count == 0)
-            {
-                PluginLog.Warning($"No route found for mission {CosmicHelper.CurrentLunarMission}");
-                return true;
-            }
+            var missionFlag = missionEntry.MapPosition;
+            var gatherInfo = GatheringRouteLoader.GetRoute(zoneId, missionFlag);
 
             var location = gatherInfo[Mission_Settings.nodeCounter];
-
-            if (!Task_NavmeshMove.Task_GatherMove(location).Value)
+            if (!Task_NavmeshMove.NavToDestination(location.LandZone, distance: 1))
             {
                 UseCordial();
+                ThrottleMessage("Currently in the process of moving, so going to wait", "Task_Gather: NavmeshMovement");
                 return false;
             }
             else
             {
-                Task_NavmeshMove.ResetGatherMove();
-                var rank = Task_CheckScore.CurrentRank();
-
-
-                if (rank == MissionRank.Failed)
+                if (CosmicHandler.IsMissionTimedOut())
                 {
                     IceLogging.Info($"We've managed to time out the mission. Going to attempt to turnin, and abandon if not", "[Gathering: Open Gathering Menu]");
                     SchedulerMain.State = IceState.AbandonMission;
@@ -459,17 +150,14 @@ namespace ICE.Scheduler.Tasks
                 }
                 else if (Svc.Condition[ConditionFlag.Gathering] && GenericHelpers.TryGetAddonMaster<Gathering>("Gathering", out var gather) && gather.IsAddonReady || GenericHelpers.TryGetAddonMaster<GatheringMasterpiece>("GatheringMasterpiece", out var collectable) && collectable.IsAddonReady)
                 {
+                    Mission_Settings.CollectableStep = 0;
+
                     IceLogging.Info($"Gathering window is now visible, continuing onto GatheringInteraction Task", "[Gathering: OpenGatheringMenu]");
-                    P.TaskManager.Insert(() => GatherInteractV2(), "Gathering at the node", Utils.TaskConfig);
-                    Mission_Settings.nodeTotal += 1;
-                    GreaterReachCount = 0;
+                    P.TaskManager.Insert(() => GatheringInteraction(), "Gathering at the node", Utils.TaskConfig);
                     return true;
                 }
                 else
                 {
-                    if (UseCordial())
-                        return false;
-
                     Utils.TryGetObjectByDataId(location.NodeId, out var node);
                     if (node != null && !Player.IsJumping)
                     {
@@ -485,7 +173,6 @@ namespace ICE.Scheduler.Tasks
                         {
                             // Node doesn't exist/isn't targetable. 
                             IceLogging.Info($"The current node doesn't exist, continuing onto the next", "[Gathering: OpenGatheringMenu]");
-                            Mission_Settings.nodeTotal += 1;
                             return true;
                         }
                     }
@@ -494,22 +181,193 @@ namespace ICE.Scheduler.Tasks
 
             return false;
         }
+        public static unsafe bool? GatheringInteraction()
+        {
+            var missionInfo = CosmicHelper.CurrentMissionInfo;
+            bool collectableItem = missionInfo.Attributes.HasFlag(MissionAttributes.Collectables);
+            bool reduceItems = missionInfo.Attributes.HasFlag(MissionAttributes.ReducedItems);
+            var configId = C.MissionConfig[CosmicHelper.CurrentLunarMission].GProfileId;
+            if (C.GatherProfiles.TryGetValue(configId, out var gatherConfig))
+            {
 
-        public static uint GreaterReachCount = 0;
-        public static bool HadGreaterReach = false;
-        public static unsafe bool UseGatherAction(int profileId, int gatherChance, int? boonChance, int currentDur, int maxDur, int availableGp)
+            }
+            else
+            {
+                gatherConfig = C.GatherProfiles[0];
+            }
+            var gathActions = GatheringUtil.GathActionDict;
+
+            if (EzThrottler.Throttle("Saying what profile you're using", 2000))
+            {
+                IceLogging.Info($"Gathering Profile Info\n" +
+                                $"Mission: {CosmicHelper.CurrentLunarMission}\n" +
+                                $"Selected profile ID: {configId}\n" +
+                                $"Gather profile Name: {gatherConfig.Name}");
+            }
+
+            var collectorBuffs = GatheringUtil.GathCollectableBuffs;
+            var collectorAction = GatheringUtil.GathCollectableActions;
+            var jobId = Player.JobId;
+
+            if (P.Navmesh.IsRunning())
+            {
+                if (EzThrottler.Throttle("Stopping navmesh, cause we shouldn't be running here"))
+                    P.Navmesh.Stop();
+            }
+
+            if (Svc.Condition[ConditionFlag.Gathering])
+            {
+                // This should always be true while either
+                // -> Enter gathering window
+                // -> Using Actions
+                // -> Gathering item
+                // -> Exiting the gathering state.
+
+                if (!Svc.Condition[ConditionFlag.ExecutingGatheringAction])
+                {
+                    // We don't want to try and execute another action while we're currently in the middle of one
+
+                    if (GenericHelpers.TryGetAddonMaster<Gathering>("Gathering", out var gather) && gather.IsAddonReady)
+                    {
+                        // this is the first window that you see. 
+                        if (gather.CurrentIntegrity != 0)
+                        {
+                            if (collectableItem || reduceItems)
+                            {
+                                // no buffs are needed to apply before we go into the collectable window
+                                foreach (var item in gather.GatheredItems)
+                                {
+                                    if (item.IsCollectable)
+                                    {
+                                        if (EzThrottler.Throttle("Swapping to collectable menu"))
+                                        {
+                                            item.Gather();
+                                            Mission_Settings.item_collectableId = item.ItemID;
+
+                                            if (PlayerHelper.GetGp() >= 400)
+                                            {
+                                                Mission_Settings.SelectedRotation = 1;
+                                            }
+                                            else
+                                            {
+                                                Mission_Settings.SelectedRotation = 0;
+                                            }
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                bool missingDur = gather.CurrentIntegrity != gather.TotalIntegrity;
+                                var testItem = gather.GatheredItems.Where(x => x.ItemID != 0).FirstOrDefault();
+                                int gatherChance = testItem.GatherChance;
+                                int boonChance = testItem.BoonChance;
+                                int playerGp = PlayerHelper.GetGp();
+
+                                if (UseGatherAction(configId, gatherChance, boonChance, missingDur, playerGp))
+                                {
+                                    return false;
+                                }
+
+                                foreach (var item in CosmicHelper.CurrentMissionInfo.Gathering_Min.OrderByDescending(x => x.Value))
+                                {
+                                    if (PlayerHelper.GetItemCount(item.Key, out var count) && count < item.Value)
+                                    {
+                                        if (EzThrottler.Throttle("Gathering Item"))
+                                        {
+                                            gather.GatheredItems.Where(x => x.ItemID == item.Key).FirstOrDefault().Gather();
+                                        }
+                                        return false;
+                                    }
+                                }
+
+                                if (EzThrottler.Throttle("Gathering item for score", 100))
+                                {
+                                    // if we're here, then we just need to gather for score. So... gathering for score lol
+                                    gather.GatheredItems.Where(x => x.ItemID != 0).FirstOrDefault().Gather();
+                                }
+                                return false;
+                            }
+                        }
+                        else
+                        {
+                            // No more integrity is left, time to just wait for you to stop gathering
+                        }
+                    }
+                    else if (GenericHelpers.TryGetAddonMaster<GatheringMasterpiece>("GatheringMasterpiece", out var collectable) && collectable.IsAddonReady)
+                    {
+                        // Specifically for gathering collectables at the nodes (this also includes the collectables -> reducables... ugh)
+                        var currentQuality = collectable.CurrentCollectability;
+                        var minQuality = collectable.MinCollectability;
+                        var midQuality = collectable.MidCollectability;
+                        var highQuality = collectable.HighCollectability;
+                        var currentDur = collectable.CurrentIntegrity;
+                        var maxDur = collectable.TotalIntegrity;
+                        bool missingDur = currentDur < maxDur;
+
+                        if (Mission_Settings.item_collectableId != collectable.ItemID)
+                        {
+                            IceLogging.Debug($"Setting Mission CollectableId to: {collectable.ItemID}", "[Gather: Collectable Interacting]");
+                            Mission_Settings.item_collectableId = collectable.ItemID;
+                        }
+
+                        // Something to note. It sometimes doesn't have all 3. One of these could be a 0... something to think about/need to check
+                        // Think the process is going to be 
+                        // Check to see if you meet tier 2/3 thresh
+                        // If you have > 2 durability && If you don't meet these requirements
+                        //   If you don't have the increase stat buff, and have it for this mission, use it
+                        //   Purple Button on the bottom left -> Increase Quality + Chance to not use dur
+                        // If you meet requirements
+                        //   -> If missing durability, check to see if increaseInteg Skill is usable
+                        //   -> If not missing durability, collect
+
+                        if (Mission_Settings.SelectedRotation == 1)
+                        {
+                            NormalGpRotation(currentQuality, missingDur);
+                        }
+                        else
+                        {
+                            NoGpRotation(currentDur, currentQuality, highQuality);
+                        }
+
+                    }
+                }
+                else
+                {
+                    P.TaskManager.Insert(() => WaitToGather());
+                    return true;
+                }
+            }
+            else
+            {
+                // No longer gathering an item. Time to check current state
+                return true;
+            }
+
+            return false;
+        }
+        private static bool? WaitToGather()
+        {
+            if (!Svc.Condition[ConditionFlag.ExecutingGatheringAction])
+            {
+                IceLogging.Info("No longer executing a gathering action", "[Task Gather: Wait To Gather]");
+                return true;
+            }
+            else
+            {
+                if (Mission_Settings.NextCollectableStep != Mission_Settings.CollectableStep)
+                {
+                    IceLogging.Debug($"Current Collectable Step: {Mission_Settings.CollectableStep} | Setting it to: {Mission_Settings.NextCollectableStep}");
+                    Mission_Settings.CollectableStep = Mission_Settings.NextCollectableStep;
+                }
+                return false;
+            }
+        }
+        public static unsafe bool UseGatherAction(int profileId, int gatherChance, int? boonChance, bool missingDur, int availableGp)
         {
             C.GatherProfiles.TryGetValue(profileId, out var gatherProfile);
-
-            bool missingDur = currentDur != maxDur;
-
-            if (Mission_Settings.Mode == ModeSelect.LevelMode)
-            {
-                if (EzThrottler.Throttle("Level grind message", 1000))
-                    IceLogging.Debug("Leveling mode enabled, setting it to gatherProfile");
-                gatherProfile = LevelProfile;
-            }
-            else if (gatherProfile == null)
+            if (gatherProfile == null)
             {
                 gatherProfile = C.GatherProfiles[0];
                 if (EzThrottler.Throttle("Null Profile Selected"))
@@ -538,7 +396,7 @@ namespace ICE.Scheduler.Tasks
                                    && (gatherProfile.GatherBuffs.Buffs["FieldMasteryIII"].MinGp <= PlayerHelper.GetGp())
                                    && (PlayerHelper.GetGp() >= GatheringUtil.GathActionDict["FieldMasteryIII"].RequiredGp)
                                    && (playerLevel >= GatheringUtil.GathActionDict["FieldMasteryIII"].RequiredLv)
-                                   && (gatherProfile.GatherBuffs.Buffs["FieldMasteryIII"].MaxUse == -1
+                                   && (gatherProfile.GatherBuffs.Buffs["FieldMasteryIII"].MaxUse == -1 
                                        || Mission_Settings.SkillUseAmount["FieldMasteryIII"] < gatherProfile.GatherBuffs.Buffs["FieldMasteryIII"].MaxUse);
                     bool MasteryII = gatherProfile.GatherBuffs.Buffs["FieldMasteryII"].Enabled
                                   && (gatherProfile.GatherBuffs.Buffs["FieldMasteryII"].MinGp <= PlayerHelper.GetGp())
@@ -589,10 +447,10 @@ namespace ICE.Scheduler.Tasks
                     {
                         if (EzThrottler.Throttle($"Using Gathering Action: {ActionName}", 100))
                         {
-                            uint jobId = (uint)Player.Job;
+                            uint jobId = Player.JobId;
 
                             IceLogging.Debug($"Using the following action: {ActionName} to gain some collectability from the node", debugOnly: true);
-                            var actionId = GatheringUtil.GathActionDict[ActionName].ClassAction[jobId];
+                            var actionId = GatheringUtil.GathActionDict[ActionName].ClassAction[jobId].ActionId;
                             ActionManager.Instance()->UseAction(ActionType.Action, actionId);
                             Mission_Settings.SkillUseAmount[ActionName] += 1;
                         }
@@ -612,10 +470,10 @@ namespace ICE.Scheduler.Tasks
                 {
                     if (EzThrottler.Throttle($"Using Gathering Action: {"FieldMasteryTemp"}", 100))
                     {
-                        uint jobId = (uint)Player.Job;
+                        uint jobId = Player.JobId;
 
                         IceLogging.Debug($"Using the following action: {"FieldMasteryTemp"} to gain some collectability from the node", debugOnly: true);
-                        var actionId = GatheringUtil.GathActionDict["FieldMasteryTemp"].ClassAction[jobId];
+                        var actionId = GatheringUtil.GathActionDict["FieldMasteryTemp"].ClassAction[jobId].ActionId;
                         ActionManager.Instance()->UseAction(ActionType.Action, actionId);
                         Mission_Settings.SkillUseAmount["FieldMasteryTemp"] += 1;
                     }
@@ -623,39 +481,19 @@ namespace ICE.Scheduler.Tasks
                 }
             }
 
-            if (HadGreaterReach)
-            {
-                GreaterReachCount += 1;
-                HadGreaterReach = false;
-            }
-
-            if (PlayerHelper.HasStatusId(4437) && (currentDur == 1 || currentDur == maxDur - 4) && PlayerHelper.GetGp() != PlayerHelper.MaxGp())
-            {
-                HadGreaterReach = true;
-
-                if (EzThrottler.Throttle("Log Message for Collectable Action"))
-                    IceLogging.Verbose($"Checking for action usage: Greater Reach");
-
-                if (EzThrottler.Throttle("Using Greater Reach", 500))
-                    ActionManager.Instance()->UseAction(ActionType.GeneralAction, 27);
-                return true;
-            }
-
             // general logic for checking for the rest of the buffs now
             foreach (var buff in Mission_Settings.SkillUseAmount)
             {
                 string action = buff.Key;
-                if (CanUseGatheringAction(action, profileId, missingDur, maxDur, currentDur, boonChance))
+                if (CanUseGatheringAction(action, profileId, missingDur, boonChance))
                 {
                     var actionInfo = GatheringUtil.GathActionDict[action];
                     if (EzThrottler.Throttle($"Using Gathering Action: {action}"))
                     {
-                        uint jobId = (uint)Player.Job;
+                        uint jobId = Player.JobId;
 
-                        IceLogging.Verbose($"Checking for action usage: {action}");
-
-
-                        var actionId = GatheringUtil.GathActionDict[action].ClassAction[jobId];
+                        IceLogging.Debug($"Using the following action: {action} on the node", debugOnly: true);
+                        var actionId = GatheringUtil.GathActionDict[action].ClassAction[jobId].ActionId;
                         ActionManager.Instance()->UseAction(ActionType.Action, actionId);
                         Mission_Settings.SkillUseAmount[action] += 1;
                     }
@@ -666,7 +504,7 @@ namespace ICE.Scheduler.Tasks
 
             return false;
         }
-        public static bool CanUseGatheringAction(string actionName, int profileId, bool missingDur, int maxDur, int currentDur, int? boonChance = null)
+        public static bool CanUseGatheringAction(string actionName, int profileId, bool missingDur, int? boonChance = null)
         {
             var actionInfo = GatheringUtil.GathActionDict[actionName];
             bool hasStatus = PlayerHelper.HasStatusId(actionInfo.StatusId);
@@ -676,146 +514,65 @@ namespace ICE.Scheduler.Tasks
 
             if (actionName == "BonusIntegrityChance")
             {
-                return hasStatus && currentDur == 1;
+                return hasStatus && missingDur;
             }
 
-            var gatherBuff = GatherProfile(profileId).Buffs[actionName];
+            var gatherBuff = C.GatherProfiles[profileId].GatherBuffs.Buffs[actionName];
 
             return actionName switch
             {
-                "BoonIncrease1" => gatherBuff.Enabled
-                                && boonChance < 100
+                "BoonIncrease1" => gatherBuff.Enabled 
+                                && boonChance < 100 
                                 && !hasStatus
-                                && !missingDur
-                                && hasGp
+                                && !missingDur 
+                                && hasGp 
                                 && PlayerHelper.GetGp() >= gatherBuff.MinGp
                                 && (gatherBuff.MaxUse == -1 || gatherBuff.MaxUse > used)
                                 && properLvl,
-                "BoonIncrease2" => gatherBuff.Enabled
-                                && boonChance < 100
-                                && !hasStatus
-                                && !missingDur
-                                && hasGp
+                "BoonIncrease2" => gatherBuff.Enabled 
+                                && boonChance < 100 
+                                && !hasStatus 
+                                && !missingDur 
+                                && hasGp 
                                 && PlayerHelper.GetGp() >= gatherBuff.MinGp
                                 && (gatherBuff.MaxUse == -1 || gatherBuff.MaxUse > used)
                                 && properLvl,
-                "Tidings" => gatherBuff.Enabled
-                          && !hasStatus
-                          && !missingDur
-                          && hasGp
+                "Tidings" => gatherBuff.Enabled 
+                          && !hasStatus 
+                          && !missingDur 
+                          && hasGp 
                           && PlayerHelper.GetGp() >= gatherBuff.MinGp
                           && (gatherBuff.MaxUse == -1 || gatherBuff.MaxUse > used)
                           && properLvl,
-                "YieldI" => gatherBuff.Enabled
-                          && !hasStatus
-                          && !missingDur
-                          && hasGp
+                "YieldI" => gatherBuff.Enabled 
+                          && !hasStatus 
+                          && !missingDur 
+                          && hasGp 
                           && PlayerHelper.GetGp() >= gatherBuff.MinGp
                           && (gatherBuff.MaxUse == -1 || gatherBuff.MaxUse > used)
-                          && (maxDur >= gatherBuff.MinUsableDurability)
                           && properLvl,
-                "YieldII" => gatherBuff.Enabled
-                         && !hasStatus
-                         && !missingDur
-                         && hasGp
+                "YieldII" => gatherBuff.Enabled 
+                         && !hasStatus 
+                         && !missingDur 
+                         && hasGp 
                          && PlayerHelper.GetGp() >= gatherBuff.MinGp
-                         && (maxDur >= gatherBuff.MinUsableDurability)
                          && (gatherBuff.MaxUse == -1 || gatherBuff.MaxUse > used)
                          && properLvl,
-                "BonusIntegrity" => gatherBuff.Enabled
-                                    && currentDur == 1
-                                    && hasGp
-                                    && PlayerHelper.GetGp() >= gatherBuff.MinGp
+                "BonusIntegrity" => gatherBuff.Enabled 
+                                    && missingDur 
+                                    && hasGp 
+                                    && PlayerHelper.GetGp() >= gatherBuff.MinGp 
                                     && (gatherBuff.MaxUse == -1 || gatherBuff.MaxUse > used)
-                                    && (maxDur >= gatherBuff.MinUsableDurability)
-                                    && (GreaterReachCount < 4)
                                     && properLvl,
-                "BountifulYieldII" => gatherBuff.Enabled
-                                   && !hasStatus && !PlayerHelper.HasStatusId(actionInfo.StatusId2)
-                                   && hasGp
+                "BountifulYieldII" => gatherBuff.Enabled 
+                                   && !hasStatus 
+                                   && hasGp 
                                    && PlayerHelper.GetGp() >= gatherBuff.MinGp
-                                   && (gatherBuff.MaxUse == -1 || gatherBuff.MaxUse > used)
+                                   && (gatherBuff.MaxUse == -1 || gatherBuff.MaxUse > used) 
                                    && properLvl,
                 _ => false,
             };
         }
-
-        private static GatherBuffs GatherProfile(int profileId)
-        {
-            if (profileId != 0)
-            {
-                return C.GatherProfiles[profileId].GatherBuffs;
-            }
-            else
-            {
-
-
-                var currentMission = CosmicHelper.CurrentMissionInfo;
-                return GetDefaultProfileForMission(currentMission.Attributes);
-            }
-        }
-
-        private static GatherBuffs GetDefaultProfileForMission(MissionAttributes attrs)
-        {
-            var buffs = new GatherBuffs();
-
-            if (attrs.HasFlag(MissionAttributes.GreaterReach_Boon_Chain))
-            {
-                buffs.Buffs["BoonIncrease2"].Enabled = true;
-                buffs.Buffs["BoonIncrease1"].Enabled = true;
-                buffs.Buffs["BonusIntegrity"].Enabled = true;
-            }
-            else if (attrs.HasFlag(MissionAttributes.GreaterReach_Boon))
-            {
-                buffs.Buffs["BoonIncrease2"].Enabled = true;
-                buffs.Buffs["BoonIncrease1"].Enabled = true;
-                buffs.Buffs["BonusIntegrity"].Enabled = true;
-            }
-            else if (attrs.HasFlag(MissionAttributes.GreaterReach_Chain))
-            {
-                buffs.Buffs["BonusIntegrity"].Enabled = true;
-            }
-            else if (attrs.HasFlag(MissionAttributes.GreaterReach_GatherX))
-            {
-                buffs.Buffs["YieldII"].Enabled = true;
-                buffs.Buffs["BonusIntegrity"].Enabled = true;
-            }
-            else if (attrs.HasFlag(MissionAttributes.Score_GatherX))
-            {
-                buffs.Buffs["YieldII"].Enabled = true;
-                buffs.Buffs["BountifulYieldII"].Enabled = true;
-            }
-            else if (attrs.HasFlag(MissionAttributes.Gather) && attrs.HasFlag(MissionAttributes.Craft))
-            {
-                buffs.Buffs["BoonIncrease2"].Enabled = true;
-                buffs.Buffs["BoonIncrease1"].Enabled = true;
-                buffs.Buffs["YieldII"].Enabled = true;
-            }
-            else if (attrs.HasFlag(MissionAttributes.Score_Boon) && attrs.HasFlag(MissionAttributes.Score_Chain))
-            {
-                buffs.Buffs["BoonIncrease2"].Enabled = true;
-                buffs.Buffs["BoonIncrease1"].Enabled = true;
-                buffs.Buffs["BonusIntegrity"].Enabled = true;
-            }
-            else if (attrs.HasFlag(MissionAttributes.Score_Boon))
-            {
-                buffs.Buffs["BoonIncrease2"].Enabled = true;
-                buffs.Buffs["BoonIncrease1"].Enabled = true;
-                buffs.Buffs["BonusIntegrity"].Enabled = true;
-            }
-            else if (attrs.HasFlag(MissionAttributes.Score_Chain))
-            {
-                buffs.Buffs["BonusIntegrity"].Enabled = true;
-            }
-            else
-            {
-                buffs.Buffs["BonusIntegrity"].Enabled = true;
-                buffs.Buffs["YieldII"].Enabled = true;
-            }
-
-            return buffs;
-        }
-
         private static bool CanUseCollectableAction(string action, bool missingDur = false)
         {
             var actionInfo = GatheringUtil.GathCollectableBuffs[action];
@@ -828,7 +585,7 @@ namespace ICE.Scheduler.Tasks
                            && hasGp,
                 "Focus" => !hasStatus
                         && hasGp,
-                "Priming" => !hasStatus
+                "Priming" => !hasStatus 
                           && hasGp,
                 "CollectorsHigh" => !hasStatus
                                  && hasGp,
@@ -840,32 +597,148 @@ namespace ICE.Scheduler.Tasks
                 _ => false,
             };
         }
+        public static unsafe bool NormalGpRotation(int collectability, bool missingDur = false)
+        {
+            if (EzThrottler.Throttle("Executing HighGPRotation", 100))
+            {
+                // 400+ gp
+                int step = Mission_Settings.CollectableStep;
+
+                if (step == 0)
+                {
+                    if (!PlayerHelper.HasStatusId(3911) && GatheringUtil.CollectStandardCharges() > 0)
+                    {
+                        if (EzThrottler.Throttle("Using special buff", 100))
+                        {
+                            ActionManager.Instance()->UseAction(ActionType.GeneralAction, 27);
+                        }
+                    }
+                    else if (CanUseCollectableAction("Scrutiny"))
+                    {
+                        UseCollectableBuff("Scrutiny");
+                    }
+                    else
+                    {
+                        UseCollectableAction("Meticulous");
+                        Mission_Settings.NextCollectableStep = 1;
+                    }
+                }
+                else if (step == 1)
+                {
+                    // Option 1
+                    if (!PlayerHelper.HasStatusId(3911))
+                    {
+                        if (!PlayerHelper.HasStatusId(3911) && GatheringUtil.CollectStandardCharges() > 0)
+                        {
+                            if (EzThrottler.Throttle("Using special buff", 100))
+                            {
+                                ActionManager.Instance()->UseAction(ActionType.GeneralAction, 27);
+                            }
+                        }
+                        else if (CanUseCollectableAction("Scrutiny"))
+                        {
+                            UseCollectableBuff("Scrutiny");
+                        }
+                        else
+                        {
+                            UseCollectableAction("Meticulous");
+                            Mission_Settings.NextCollectableStep = 2;
+                        }
+                    }
+                    else // Option 2, Has "Collector's High Standard"
+                    {
+                        if (CanUseCollectableAction("Scrutiny"))
+                        {
+                            UseCollectableBuff("Scrutiny");
+                        }
+                        else
+                        {
+                            UseCollectableAction("Brazen");
+                            Mission_Settings.NextCollectableStep = 3;
+                        }
+                    }
+                }
+                else if (step == 2)
+                {
+                    if ((PlayerHelper.HasStatusId(3911) && collectability > 800) || (collectability >= 850 && collectability <= 999))
+                    {
+                        // Top Row option, 
+                        UseCollectableAction("Meticulous");
+                    }
+                    else if (collectability == 1000)
+                    {
+                        Mission_Settings.CollectableStep = 4;
+                    }
+                    else
+                    {
+                        UseCollectableAction("Scour");
+                        Mission_Settings.NextCollectableStep = 4;
+                    }
+                }
+                else if (step == 3)
+                {
+                    if (collectability < 1000)
+                    {
+                        UseCollectableAction("Meticulous");
+                        Mission_Settings.NextCollectableStep = 4;
+                    }
+                    else
+                    {
+                        Mission_Settings.CollectableStep = 4;
+                    }
+                }
+                else if (step == 4)
+                {
+                    IceLogging.Debug($"Missing durability: {missingDur}");
+                    if (CanUseCollectableAction("BonusIntegrityChance", missingDur))
+                    {
+                        UseCollectableAction("BonusIntegrityChance");
+                    }
+                    else if (CanUseCollectableAction("BonusIntegrity", missingDur))
+                    {
+                        UseCollectableAction("BonusIntegrity");
+                    }
+                    else
+                    {
+                        UseCollectableAction("Collect");
+                    }
+                }
+            }
+
+            return false;
+        }
+        public static bool NoGpRotation(uint currentDur, int collectability, uint hqCollectability)
+        {
+            if (currentDur > 1 && collectability < hqCollectability)
+            {
+                UseCollectableAction("Meticulous");
+            }
+            else
+            {
+                UseCollectableAction("Collect");
+            }
+
+            return false;
+        }
         public static unsafe void UseCollectableBuff(string action)
         {
             var collectorBuffs = GatheringUtil.GathCollectableBuffs;
-            var jobId = (uint)Player.Job;
+            var jobId = Player.JobId;
 
-            var actionId = collectorBuffs[action].ClassAction[jobId];
-            if (EzThrottler.Throttle("Log Message for Collectable Action"))
-                IceLogging.Verbose($"Checking for action usage: {actionId} | {action}");
-            if (EzThrottler.Throttle("Using Action Buff", 500))
+            var actionId = collectorBuffs[action].ClassAction[jobId].ActionId;
+            if (EzThrottler.Throttle("Using Action Buff", 100))
             {
-                IceLogging.Verbose($"Attempting to use collectable buff: [{actionId}] {action}");
                 ActionManager.Instance()->UseAction(ActionType.Action, actionId);
             }
         }
         public static unsafe void UseCollectableAction(string action)
         {
             var collectorAction = GatheringUtil.GathCollectableActions;
-            var jobId = (uint)Player.Job;
+            var jobId = Player.JobId;
 
-            var actionId = collectorAction[action].ClassAction[jobId];
-            if (EzThrottler.Throttle("Log Message for Collectable Action"))
-                IceLogging.Verbose($"Checking for action usage: {actionId} | {action}");
-
-            if (EzThrottler.Throttle("Using Action Buff", 100))
+            var actionId = collectorAction[action].ClassAction[jobId].ActionId;
+            if (EzThrottler.Throttle("using Action Action for collectables", 100))
             {
-                IceLogging.Verbose($"Attempting to use collectable action: [{actionId}] {action}");
                 ActionManager.Instance()->UseAction(ActionType.Action, actionId);
             }
         }
@@ -901,10 +774,6 @@ namespace ICE.Scheduler.Tasks
                         // 
                     }
                 }
-                if (Player.Mounted)
-                {
-                    Utils.Dismount();
-                }
 
                 // We have items to desynth! Time to check and see which window we need to interact with... or just wait. 
                 if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("PurifyItemSelector", out var desynthWindow) && desynthWindow->IsReady)
@@ -918,7 +787,9 @@ namespace ICE.Scheduler.Tasks
                 else if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>("WKSMissionInfomation", out var missionInfo) && missionInfo.IsAddonReady)
                 {
                     if (EzThrottler.Throttle("Opening the desynth window"))
+                    {
                         missionInfo.StellerReduction();
+                    }
                 }
                 else if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var moonHud) && moonHud.IsAddonReady)
                 {
@@ -931,7 +802,7 @@ namespace ICE.Scheduler.Tasks
 
             return false;
         }
-        public static unsafe bool? WaitForDesynthCompletion()
+        public static bool? WaitForDesynthCompletion()
         {
             if (!Svc.Condition[ConditionFlag.Occupied39])
             {
@@ -941,93 +812,48 @@ namespace ICE.Scheduler.Tasks
                     // Still have some more items to desynth, going to reset the current task count and re-check
                     P.TaskManager.Tasks.Clear();
                 }
-                else
-                {
-                    // All items reduced — close the aetherial reduction window before moving on
-                    try
-                    {
-                        if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("PurifyItemSelector", out var desynthWindow) && desynthWindow->IsReady)
-                        {
-                            desynthWindow->Close(true);
-                        }
-                    }
-                    catch { }
-                }
 
                 return true;
             }
 
             return false;
         }
-        private static int GetCurrentMissionRank()
+        public static unsafe void UseCordial()
         {
-            if (CosmicHelper.CurrentLunarMission != 0
-                && CosmicHelper.SheetMissionDict.TryGetValue(CosmicHelper.CurrentLunarMission, out var info))
-                return (int)info.Rank;
-            return 0;
-        }
-        public static unsafe bool UseCordial()
-        {
-            string tag = "Cordial Check";
-
-            if (!PlayerHelper.CustomIsBusy)
+            if (EzThrottler.Throttle("Cordial usage check while moving"))
             {
-                IceLogging.Debug("Cordial Checkers", tag);
-                if (C.AutoCordial)
+                if (!Player.IsBusy)
                 {
-                    if (C.CordialMinRank > 0 && GetCurrentMissionRank() < C.CordialMinRank)
+                    IceLogging.Debug("Cordial Checkers");
+                    if (C.AutoCordial)
                     {
-                        IceLogging.Debug($"Skipping cordial: mission rank {GetCurrentMissionRank()} below threshold {C.CordialMinRank}", tag);
-                        return false;
-                    }
-                    IceLogging.Debug($"Min GP: {PlayerHelper.GetGp()} <= {C.CordialMinGp}", tag);
+                        IceLogging.Debug($"Min GP: {C.CordialMinGp} <= {PlayerHelper.GetGp()}");
 
-                    if (PlayerHelper.GetGp() <= C.CordialMinGp)
-                    {
-                        Dictionary<uint, (string Name, int GpGain)> cordials = new()
+                        if (PlayerHelper.GetGp() <= C.CordialMinGp)
                         {
-                            [12669] = ("Hi-Cordial", 400),
-                            [1006141] = ("HQ Regular Cordial", 350),
-                            [6141] = ("NQ Regular Cordial", 300),
-                            [1016911] = ("HQ Watered Cordial", 200),
-                            [16911] = ("NQ Watered Cordial", 150),
-                        };
-
-                        foreach (var cordial in C.inverseCordialPrio ? cordials.Reverse() : cordials)
-                        {
-                            IceLogging.Verbose($"Checking Cordial: {cordial.Value.Name}", tag);
-                            bool hq = cordial.Key >= 1_000_000;
-                            uint baseId = hq ? cordial.Key - 1_000_000 : cordial.Key;
-
-                            if (PlayerHelper.GetItemCount(cordial.Key, out var amount, hq, !hq) && amount > 0)
+                            Dictionary<uint, int> cordials = new()
                             {
-                                if (ActionManager.Instance()->GetActionStatus(ActionType.Item, 12669) == 0)
+                                { 12669, 400}, // Hi
+                                { 1006141, 350}, // HQ Regular
+                                { 6141, 300}, // NQ Regular
+                                { 1016911, 200}, // HQ Watered
+                                { 16911, 150} // HQ Watered
+                            };
+
+                            foreach (var cordial in C.inverseCordialPrio ? cordials.Reverse() : cordials)
+                            {
+                                IceLogging.Debug($"Checking Cordial: {cordial.Key}");
+                                bool hq = cordial.Key >= 1_000_000;
+                                if (PlayerHelper.GetItemCount(cordial.Key, out var amount, hq, !hq) && amount > 0)
                                 {
-                                    if (!C.PreventOvercap || !WillOvercap(cordial.Value.GpGain))
+                                    if (ActionManager.Instance()->GetActionStatus(ActionType.Item, cordial.Key) == 0)
                                     {
-                                        // Find the actual inventory slot and use it directly
-                                        var inventoryManager = InventoryManager.Instance();
-                                        var inventoryTypes = new[] 
+                                        if (!C.PreventOvercap || (C.PreventOvercap && !WillOvercap(cordial.Value)))
                                         {
-                                            InventoryType.Inventory1, InventoryType.Inventory2,
-                                            InventoryType.Inventory3, InventoryType.Inventory4
-                                        };
-
-                                        foreach (var invType in inventoryTypes)
-                                        {
-                                            var container = inventoryManager->GetInventoryContainer(invType);
-                                            if (container == null) continue;
-
-                                            for (int i = 0; i < container->Size; i++)
+                                            if (EzThrottler.Throttle("Using the cordial"))
                                             {
-                                                var item = container->GetInventorySlot(i);
-                                                if (item == null) continue;
-                                                if (item->ItemId == baseId && (hq == false || item->Flags.HasFlag(InventoryItem.ItemFlags.HighQuality)))
-                                                {
-                                                    IceLogging.Verbose($"We're using a cordial: ID: {cordial.Key} | Name: {cordial.Value.Name}", tag);
-                                                    AgentInventoryContext.Instance()->UseItem(cordial.Key, invType, (uint)i, 0);
-                                                    return true;
-                                                }
+                                                ActionManager.Instance()->UseAction(ActionType.Item, cordial.Key, extraParam: 65535);
+                                                break;
                                             }
                                         }
                                     }
@@ -1035,46 +861,20 @@ namespace ICE.Scheduler.Tasks
                             }
                         }
                     }
-                }
-                else
-                {
-                    if (EzThrottler.Throttle("No Use Cordial"))
-                        IceLogging.Verbose("We don't have auto cordial enabled, continuing on", tag);
 
-                    return false;
+                    IceLogging.Info("Cordial Check Complete");
                 }
             }
-            else
-            {
-                if (EzThrottler.Throttle("Cordial Busy"))
-                    IceLogging.Debug("Player is busy, skipping cordial check", tag);
-                return false;
-            }
-            return false;
         }
         private static bool WillOvercap(int recoveryGP)
         {
-            bool WillOvercap = (PlayerHelper.GetGp() + recoveryGP) > PlayerHelper.MaxGp();
-            if (WillOvercap)
-            {
-                IceLogging.Verbose("Not going to be using a cordial because we'll overcap\n" +
-                    $"Recovered GP: {PlayerHelper.GetGp() + recoveryGP} | Max GP: {PlayerHelper.MaxGp()}");
-            }
-
-            return WillOvercap;
+            return ((PlayerHelper.GetGp() + recoveryGP) > PlayerHelper.MaxGp());
         }
         public static unsafe bool? UseFood()
         {
-            string tag = "Task: Use Gathering Food";
-
             var ItemId = C.GatheringFood;
             if (C.UseGatheringFood && ItemId != 0)
             {
-                if (C.FoodMinRank > 0 && GetCurrentMissionRank() < C.FoodMinRank)
-                {
-                    IceLogging.Debug($"Skipping food: mission rank {GetCurrentMissionRank()} below threshold {C.FoodMinRank}", tag);
-                    return true;
-                }
                 PlayerHelper.GetItemCount(ItemId, out var HqCount, includeNq: false);
                 PlayerHelper.GetItemCount(ItemId, out var NqCount, includeHq: false);
 
@@ -1083,7 +883,6 @@ namespace ICE.Scheduler.Tasks
                     // We've gotten this far, which means we have a gathering item to use...
                     if (!PlayerHelper.HasFoodRunning())
                     {
-                        IceLogging.Verbose("We currently don't have food running/we have food, so going to check to see if we can use it", tag);
                         // We need to apply the food, since we have some, we're going to use some here
                         if (EzThrottler.Throttle("Using Food Item", 3000))
                         {
@@ -1091,19 +890,19 @@ namespace ICE.Scheduler.Tasks
                                 ItemId += 1_000_000;
 
                             ActionManager.Instance()->UseAction(ActionType.Item, ItemId, extraParam: 65535);
-                            IceLogging.Debug($"Attempting to use food: {ItemId}", tag);
+                            IceLogging.Debug($"Attempting to use food: {ItemId}");
                         }
                         return false;
                     }
                     else
                     {
-                        IceLogging.Info("We have food running, and it's the proper one! Continuing", tag);
+                        IceLogging.Info("We have food running, and it's the proper one! Continuing");
                         return true;
                     }
                 }
                 else
                 {
-                    IceLogging.Info("We are out of the current food, continuing on w/o buff", tag);
+                    IceLogging.Info("We are out of the current food, continuing on w/o buff");
                     return true;
                 }
             }
@@ -1111,7 +910,7 @@ namespace ICE.Scheduler.Tasks
             {
                 IceLogging.Info("We either don't have use food enabled, or have no food selected. Continuing on\n" +
                                $"Use Food Enabled: {C.UseGatheringFood}\n" +
-                               $"ItemId of food: {ItemId}", tag);
+                               $"ItemId of food: {ItemId}");
                 return true;
             }
         }
@@ -1122,30 +921,5 @@ namespace ICE.Scheduler.Tasks
                 IceLogging.Debug(s, handle);
             }
         }
-        private static GatherProfile LevelProfile = new()
-        {
-            Name = "Leveing Profile",
-            Id = 99999,
-            MinimumGp = 0,
-            GatherBuffs = new()
-            {
-                BountifulMinItem = 1,
-                Buffs = new()
-                {
-                    ["BoonIncrease2"] = new() { Enabled = true },
-                    ["BoonIncrease1"] = new() { Enabled = true },
-                    ["Tidings"] = new() { Enabled = true },
-                    ["YieldII"] = new() { Enabled = true },
-                    ["YieldI"] = new() { Enabled = true },
-                    ["BountifulYieldII"] = new() { Enabled = false },
-                    ["BonusIntegrity"] = new() { Enabled = true },
-                    ["BonusIntegrityChance"] = new() { Enabled = true },
-                    ["FieldMasteryIII"] = new() { Enabled = true },
-                    ["FieldMasteryII"] = new() { Enabled = true },
-                    ["FieldMasteryI"] = new() { Enabled = true },
-                    ["FieldMasteryTemp"] = new() { Enabled = true },
-                }
-            }
-        };
     }
 }

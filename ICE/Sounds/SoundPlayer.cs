@@ -1,5 +1,4 @@
-﻿using NAudio.CoreAudioApi;
-using NAudio.Wave;
+﻿using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using System;
 using System.IO;
@@ -10,50 +9,43 @@ namespace ICE.Sounds
 {
     public static class SoundPlayer
     {
-        private static byte[]? _soundData;
-        private static bool _initialized = false;
-
-        // Call this once during plugin init, off the main thread
-        public static async Task InitializeAsync()
-        {
-            if (_initialized) return;
-
-            var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ICE.Sounds.Task_Completed.mp3")!;
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms).ConfigureAwait(false);
-            _soundData = ms.ToArray();
-
-            using var probe = new WasapiOut(AudioClientShareMode.Shared, latency: 200);
-            using var probeReader = new Mp3FileReader(new MemoryStream(_soundData));
-            probe.Init(probeReader.ToSampleProvider());
-
-            _initialized = true;
-        }
-
         public static async Task PlaySoundAsync()
         {
-            if (_soundData == null) return;
             try
             {
-                var memoryStream = new MemoryStream(_soundData, writable: false);
-                var reader = new Mp3FileReader(memoryStream);
-                var volumeProvider = new VolumeSampleProvider(reader.ToSampleProvider())
+                string sound = "ICE.Sounds.Task_Completed.mp3";
+                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(sound);
+
+                if (stream == null)
                 {
-                    Volume = C.SoundVolume
+                    PluginLog.Warning($"Could not find embedded resource: {sound}");
+                    return;
+                }
+
+                using var memoryStream = new MemoryStream();
+                await stream.CopyToAsync(memoryStream).ConfigureAwait(false);
+                memoryStream.Position = 0;
+
+                using var reader = new Mp3FileReader(memoryStream);
+
+                var sampleProvider = reader.ToSampleProvider();
+                var volumeProvider = new VolumeSampleProvider(sampleProvider)
+                {
+                    Volume = C.SoundVolume // Apply volume at sample level (0.0 to 1.0)
                 };
 
-                var waveOut = new WasapiOut(AudioClientShareMode.Shared, latency: 200);
+                var waveOut = new WaveOutEvent();
+                waveOut.Volume = 1.0f;
+
                 var tcs = new TaskCompletionSource<bool>();
 
-                waveOut.PlaybackStopped += (_, _) =>
+                waveOut.PlaybackStopped += (sender, args) =>
                 {
                     tcs.TrySetResult(true);
-                    waveOut.Dispose();
-                    reader.Dispose();
-                    memoryStream.Dispose();
+                    waveOut.Dispose(); // Dispose after playback stops
                 };
 
-                waveOut.Init(volumeProvider);
+                waveOut.Init(volumeProvider.ToWaveProvider16());
                 waveOut.Play();
 
                 await tcs.Task.ConfigureAwait(false);

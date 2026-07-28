@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Platforms>x64</Platforms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <LangVersion>preview</LangVersion>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
 
 	<PropertyGroup>
-		<Version>1.0.0.1</Version>
+		<Version>0.0.73.39</Version>
 		<Description>Who said we couldn't explore the moon!.</Description>
 		<PackageProjectUrl>https://github.com/goatcorp/ICE</PackageProjectUrl>
 		<PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
 		<IsPackable>true</IsPackable>
 		<RootNamespace>ICE</RootNamespace>
-		<TargetFramework>net10.0-windows8.0</TargetFramework>
+		<TargetFramework>net9.0-windows7.0</TargetFramework>
 		<InformationalVersion>$([System.DateTime]::UtcNow.ToString("yyyy\-MM\-dd HH\:mm\:ss"))</InformationalVersion>
 		<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 		<NoWarn>CS8618; CS8625; CS8629; </NoWarn>
 	</PropertyGroup>
+  <PropertyGroup>
+    <DalamudLibPath>$(MSBuildThisFileDirectory)..\..\..\TC_ok\_dalamud_api13\</DalamudLibPath>
+  </PropertyGroup>
+
 
 	<ItemGroup>
 		<Content Include="ICE.json" />
-		<EmbeddedResource Include="Resources\TrophyIcons\bronze_trophy.png" />
-		<EmbeddedResource Include="Resources\TrophyIcons\gold_trophy.png" />
-		<EmbeddedResource Include="Resources\TrophyIcons\silver_trophy.png" />
-		<EmbeddedResource Include="Resources\Auxesia.png" />
-		<EmbeddedResource Include="Resources\ResearchIcons\advance.png" />
-		<EmbeddedResource Include="Resources\ResearchIcons\expert.png" />
-		<EmbeddedResource Include="Resources\ResearchIcons\novice.png" />
-		<EmbeddedResource Include="Resources\ResearchIcons\intermediate.png" />
-		<EmbeddedResource Include="Resources\CosmicClassTracker.png" />
-		<EmbeddedResource Include="Resources\Red_Alert.png" />
-		<EmbeddedResource Include="Resources\Oizys.png" />
-		<Content Include="utilities\Z_RandomNotes.yaml" />
 		<EmbeddedResource Include="Resources\GreyscaleJobs\ALC.png" />
 		<EmbeddedResource Include="Resources\GreyscaleJobs\ARM.png" />
 		<EmbeddedResource Include="Resources\GreyscaleJobs\BSM.png" />
@@ -39,9 +39,7 @@
 		<EmbeddedResource Include="Resources\GreyscaleJobs\MIN.png" />
 		<EmbeddedResource Include="Resources\GreyscaleJobs\WVR.png" />
 		<EmbeddedResource Include="Resources\GreyscaleJobs\CRP.png" />
-		<EmbeddedResource Include="Resources\Icon.png">
-		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</EmbeddedResource>
+		<EmbeddedResource Include="Resources\Icon.png" />
 		<EmbeddedResource Include="Sounds\Task_Completed.mp3" />
 		<EmbeddedResource Include="Resources\Phaenna.png">
 			<CopyToOutputDirectory>Never</CopyToOutputDirectory>
@@ -49,7 +47,7 @@
 		<EmbeddedResource Include="Resources\Sinus_Ardorum.png">
 			<CopyToOutputDirectory>Never</CopyToOutputDirectory>
 		</EmbeddedResource>
-		<EmbeddedResource Include="Resources\GatherRoutes\**\*" />
+		<EmbeddedResource Include="Resources\GatheringRoutes\**\*.yaml" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -57,34 +55,63 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="ECommons" Version="3.2.1.15" />
-		<PackageReference Include="NAudio" Version="2.3.0" />
-		<PackageReference Include="Pictomancy" Version="1.0.9" />
-		<PackageReference Include="TerraFX.Interop.Windows" Version="10.0.26100.6" />
+		<PackageReference Include="NAudio" Version="2.2.1" />
+		<PackageReference Include="YamlDotNet" Version="16.3.0" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\OtterGui\OtterGui.csproj" />
-		<ProjectReference Include="..\Glamourer.Api\Glamourer.Api.csproj" />
+		<ProjectReference Include="..\ECommons\ECommons\ECommons.csproj" />
+		<ProjectReference Include="..\ffxiv_pictomancy\Pictomancy\Pictomancy.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Update="DalamudPackager" Version="15.0.0" />
-		<PackageReference Update="DotNet.ReproducibleBuilds" Version="2.0.5" />
+		<PackageReference Update="DalamudPackager" Version="13.1.0" />
 	</ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="DalamudPackager" Version="13.1.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(DalamudLibPath)Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Dalamud">
+      <HintPath>$(DalamudLibPath)Dalamud.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Dalamud.Common">
+      <HintPath>$(DalamudLibPath)Dalamud.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Dalamud.Bindings.ImGui">
+      <HintPath>$(DalamudLibPath)Dalamud.Bindings.ImGui.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Lumina">
+      <HintPath>$(DalamudLibPath)Lumina.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Lumina.Excel">
+      <HintPath>$(DalamudLibPath)Lumina.Excel.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="FFXIVClientStructs">
+      <HintPath>$(DalamudLibPath)FFXIVClientStructs.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="InteropGenerator.Runtime">
+      <HintPath>$(DalamudLibPath)InteropGenerator.Runtime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Dalamud.Bindings.ImPlot">
+      <HintPath>$(DalamudLibPath)Dalamud.Bindings.ImPlot.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Dalamud.Bindings.ImGuizmo">
+      <HintPath>$(DalamudLibPath)Dalamud.Bindings.ImGuizmo.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
 
-	<ItemGroup>
-	  <Folder Include="Resources\GatherRoutes\" />
-	  <Folder Include="Ui\NewFolder\" />
-	</ItemGroup>
 
-	<!-- OtterGui depends on nested submodule OtterGuiInternal; init recursively if missing -->
-	<Target Name="EnsureOtterGuiSubmodules" BeforeTargets="BeforeBuild" Condition="!Exists('$(MSBuildThisFileDirectory)..\OtterGui\OtterGuiInternal\OtterGuiInternal.csproj')">
-		<Exec Command="git submodule update --init --recursive OtterGui" WorkingDirectory="$(MSBuildThisFileDirectory).." />
-	</Target>
-
-	<!-- Glamourer IPC types live in the Glamourer.Api submodule -->
-	<Target Name="EnsureGlamourerApiSubmodule" BeforeTargets="BeforeBuild" Condition="!Exists('$(MSBuildThisFileDirectory)..\Glamourer.Api\Glamourer.Api.csproj')">
-		<Exec Command="git submodule update --init Glamourer.Api" WorkingDirectory="$(MSBuildThisFileDirectory).." />
-	</Target>
 </Project>

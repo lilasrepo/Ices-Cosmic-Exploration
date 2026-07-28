@@ -1,16 +1,15 @@
 using ECommons.Automation.NeoTaskManager;
 using ECommons.Configuration;
 using ECommons.GameHelpers;
-using ICE.ConfigFiles;
+using ICE.Config;
 using ICE.IPC;
 using ICE.Ui;
+using ICE.Ui.MainUi;
 using ICE.Utilities.Cosmic_Helper;
+using ICE.Utilities.GatheringHelper;
 using Pictomancy;
 using System.Collections.Generic;
-using Dalamud.IoC;
-using Dalamud.Plugin.Services;
-using ICE.Scheduler.Handlers.PictoStuff;
-using ICE.Utilities.GatheringHelper.RouteLoader;
+using static ICE.Utilities.CosmicHelper;
 
 namespace ICE;
 
@@ -19,14 +18,29 @@ public sealed partial class ICE : IDalamudPlugin
     public static string Name => "ICE";
 
     internal static ICE P = null!;
-    private Config config;
-    public static Config C => P.config;
-    public static PctContext PictoService;
-
-    // Missing ECommons PluginService. Update to Svc when ECommons get updated
-    [PluginService] public static IUnlockState UnlockState { get; set; } = null!;
-    
+    private readonly Configuration Config;
+    private static MissionConfigs missionConfigs;
     public MissionTimer MissionTimer { get; private set; }
+
+    public static Configuration OldConfig => P.Config;
+    public static MissionConfigs C => missionConfigs ??= LoadConfig<MissionConfigs>();
+
+    // Yaml Config Loaders. For both loading a yaml in the config folder, and for embedded
+    private static T LoadConfig<T>() where T : IYamlConfig, new()
+    {
+        var path = typeof(T).GetProperty("ConfigPath")!.GetValue(null)!.ToString()!;
+        var config = YamlConfig.Load<T>(path);
+
+        if (config == null)
+        {
+            PluginLog.Warning($"[{typeof(T).Name}] Config was null. Creating new default.");
+            config = new T();
+            YamlConfig.SaveSync(config, path); // Use synchronous save for initialization
+        }
+
+        PluginLog.Information($"[{typeof(T).Name}] Loaded from {path}");
+        return config;
+    }
 
     // Window's that I use, base window to the settings... need these to actually show shit 
     internal WindowSystem windowSystem;
@@ -34,7 +48,6 @@ public sealed partial class ICE : IDalamudPlugin
     internal OverlayWindow overlayWindow;
     internal DebugWindow debugWindow;
     internal InfoWindow infoWindow;
-    internal Window_ExternalDetails externalDetails;
 
     // Taskmanager from Ecommons
     internal TaskManager TaskManager;
@@ -47,19 +60,15 @@ public sealed partial class ICE : IDalamudPlugin
     internal VislandIPC Visland;
     internal AutoHookIPC AutoHook;
     internal IceCosmicExplorationIPC IceIpc;
-    internal GlamourerIPC GlamourIpc;
 
     public ICE(IDalamudPluginInterface pi)
     {
         P = this;
         ECommonsMain.Init(pi, P, Module.DalamudReflector, ECommons.Module.ObjectFunctions);
-        new ECommons.Schedulers.TickScheduler(Load);
-        PictoService = PctService.Initialize(pi);
-    }
-    public void Load()
-    {
-        EzConfig.Migrate<Config>();
-        config = EzConfig.Init<Config>();
+        PictoService.Initialize(pi);
+
+        EzConfig.Migrate<Configuration>();
+        Config = EzConfig.Init<Configuration>();
 
         //IPC's that are used
         Lifestream = new();
@@ -69,7 +78,6 @@ public sealed partial class ICE : IDalamudPlugin
         Visland = new();
         AutoHook = new();
         IceIpc = new();
-        GlamourIpc = new(Svc.PluginInterface);
 
         // all the windows
         windowSystem = new();
@@ -77,7 +85,9 @@ public sealed partial class ICE : IDalamudPlugin
         overlayWindow = new();
         debugWindow = new();
         infoWindow = new();
-        externalDetails = new();
+
+        // timer stuff
+        MissionTimer = new MissionTimer();
 
         EzCmd.Add("/icecosmic", OnCommand, """
             Open plugin interface
@@ -92,9 +102,8 @@ public sealed partial class ICE : IDalamudPlugin
         EzCmd.Add("/IceCosmic", OnCommand);
         Init();
         Svc.Framework.Update += Tick;
-        Svc.PluginInterface.UiBuilder.Draw += OnDraw;
 
-        TaskManager = new(new(showDebug: false, timeLimitMS: 10 * 60 * 3000));
+        TaskManager = new(new(showDebug: false));
         Svc.PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         Svc.PluginInterface.UiBuilder.OpenMainUi += () =>
         {
@@ -103,23 +112,15 @@ public sealed partial class ICE : IDalamudPlugin
         Svc.PluginInterface.UiBuilder.OpenConfigUi += () =>
         {
             mainWindow.IsOpen = true;
-            C.SelectedTab = WindowSelection.MiscSettings;
+            SelectableSidebar.currentSelection = "helpSelect_AllSettings";
         };
-
-        // timer stuff
-        MissionTimer = new MissionTimer();
-
         DictionaryCreation();
         Task_Gamba.EnsureGambaWeightsInitialized();
-        CosmicHelper.UpdateCriticalWeather();
+        ConfigMigrator.UpdateConfigMissionList();
+        ConfigMigrator.MigrateConfigv1();
+        ConfigMigrator.CheckMissions();
+        GatheringUtil.UpdateCriticalWeather();
         TestLoadRoutes();
-        CosmicHelper.Task_UpdateRelicMissionInfo();
-        GatheringRouteLoader.LoadAllRoutes();
-
-        MigrateConfigSettings();
-        _ = Sounds.SoundPlayer.InitializeAsync();
-
-        UpdateMissingGathering();
     }
 
     private static void Init()
@@ -130,69 +131,29 @@ public sealed partial class ICE : IDalamudPlugin
 
     private void Tick(object _)
     {
-        if (Player.Available && PlayerHelper.IsInCosmicZone())
+        if (Player.Available)
         {
-            if (EzThrottler.Throttle("Update Character Stats"))
-            {
-                CosmicHelper.Task_UpdateRelicMissionInfo();
-            }
             PlayerHandlers.Tick();
             if (SchedulerMain.State != IceState.Idle)
                 SchedulerMain.Tick();
             WeatherForecastHandler.Tick();
-
-            if (C.FakeIncreaseFisher)
-            {
-                GlamourIpc.SetClownHead();
-            }
-            else
-            {
-                GlamourIpc.ResetClownHead();
-            }
-        }
-        else if (!Player.Available)
-        {
-            if (SchedulerMain.State != IceState.Idle)
-                PlayerHandlers.DisablePlugin();
-            if (PlayerHandlers.PlayerFirstCosmicZone)
-                PlayerHandlers.PlayerFirstCosmicZone = false;
-        }
-
-        if (PlayerHelper.IsInCosmicZone())
-        {
-            GenericManager.Tick();
-            TextAdvancedManager.Tick();
-            YesAlreadyManager.Tick();
         }
         else
         {
             if (SchedulerMain.State != IceState.Idle)
-                SchedulerMain.DisablePlugin();
+                PlayerHandlers.DisablePlugin();
         }
-
-        if (SchedulerMain.State == IceState.Idle && !GenericManager.Pandora_WasRestored)
-        {
-            if (EzThrottler.Throttle("Turning on pandora features"))
-                GenericManager.RestorePandoraStates();
-        }
-    }
-
-    private void OnDraw()
-    {
-        if (PlayerHelper.IsInCosmicZone() && Player.Available)
-        {
-            PictoManager.DrawPicto();
-        }
+        GenericManager.Tick();
+        TextAdvancedManager.Tick();
+        YesAlreadyManager.Tick();
     }
 
     public void Dispose()
     {
         GenericHelpers.Safe(() => Svc.Framework.Update -= Tick);
-        GenericHelpers.Safe(() => Svc.PluginInterface.UiBuilder.Draw -= OnDraw);
         GenericHelpers.Safe(() => Svc.PluginInterface.UiBuilder.Draw -= windowSystem.Draw);
         GenericHelpers.Safe(TextAdvancedManager.UnlockTA);
         GenericHelpers.Safe(YesAlreadyManager.Unlock);
-        GenericHelpers.Safe(PictoService.Dispose);
         ECommonsMain.Dispose();
         PictoService.Dispose();
     }
@@ -222,7 +183,7 @@ public sealed partial class ICE : IDalamudPlugin
         else if (firstArg.ToLower() == "s" || firstArg.ToLower() == "settings")
         {
             mainWindow.IsOpen = true;
-            C.SelectedTab = WindowSelection.MiscSettings;
+            SelectableSidebar.currentSelection = "helpSelect_AllSettings";
             return;
         }
         else if (firstArg.ToLower() == "clear")
@@ -310,7 +271,7 @@ public sealed partial class ICE : IDalamudPlugin
             if (!PlayerHelper.IsInCosmicZone()) return;
 
             int missionId = int.Parse(subcommands[1]);
-            var info = CosmicHelper.SheetMissionDict.FirstOrDefault(mission => mission.Key == missionId);
+            var info = SheetMissionDict.FirstOrDefault(mission => mission.Key == missionId);
             if (info.Value == default) return;
             if (info.Value.MarkerId == 0) return;
 
@@ -334,15 +295,30 @@ public sealed partial class ICE : IDalamudPlugin
                                  $"/ice flag (id) - opens the map and flags the mission (if it has one).\n";
             Svc.Chat.Print(helpMessage);
         }
-        else if (firstArg.ToLower() == "overlay")
-        {
-            overlayWindow.IsOpen = false;
-            overlayWindow.IsOpen = true;
-        }
     }
 
     public void TestLoadRoutes()
     {
+        try
+        {
+            // Clear cache first to force reload
+            GatheringRouteLoader.ClearCache();
 
+            var routes = GatheringRouteLoader.LoadAllRoutes();
+
+            IceLogging.Info($"Successfully loaded {routes.Count} zones with {routes.Sum(x => x.Value.Count)} total routes");
+
+            // Test getting a specific route
+            var testRoute = GatheringRouteLoader.GetRoute(1237, new Vector2(-690f, -752f));
+            if (testRoute != null)
+            {
+                IceLogging.Info($"Test route loaded successfully with {testRoute.Count} nodes");
+            }
+        }
+        catch (Exception ex)
+        {
+            IceLogging.Error($"Failed to load routes: {ex.Message}");
+            IceLogging.Error(ex.StackTrace ?? "No stack trace");
+        }
     }
 }

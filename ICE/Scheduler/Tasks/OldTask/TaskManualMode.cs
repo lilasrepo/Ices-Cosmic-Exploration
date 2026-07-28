@@ -1,6 +1,4 @@
-﻿using ICE.Utilities.Cosmic_Helper;
-
-namespace ICE.Scheduler.Tasks.OldTask
+﻿namespace ICE.Scheduler.Tasks.OldTask
 {
     internal class TaskManualMode
     {
@@ -10,9 +8,9 @@ namespace ICE.Scheduler.Tasks.OldTask
             {
                 SchedulerMain.State = IceState.GrabMission;
             }
-            if (!C.OnlyGrabMission_Debug)
+            if (!C.MissionConfig.SingleOrDefault(x => x.Key == CosmicHelper.CurrentLunarMission).Value.ManualMode && !C.OnlyGrabMission)
             {
-                SchedulerMain.State = IceState.ManualMode;
+                SchedulerMain.State &= ~IceState.ManualMode;
             }
         }
     }

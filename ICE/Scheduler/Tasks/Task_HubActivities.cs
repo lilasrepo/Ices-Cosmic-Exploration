@@ -14,7 +14,6 @@ namespace ICE.Scheduler
         public static bool RelicTurnin = false;
         public static bool CosmoBuy = false;
         public static bool CanGamba = false;
-        public static bool CanBuyDrones = false;
         private static Vector3 craftingSpot = Vector3.Zero;
 
         public static void Enqueue()
@@ -26,7 +25,7 @@ namespace ICE.Scheduler
                 P.TaskManager.EnqueueMulti
                 (
                     new(() => IceLogging.Info("Starting repair task at the npc", "Task_HubActivities")),
-                    new(Task_Repair.Repair_PathTo, "Pathing to the repair NPC"),
+                    new(Task_Repair.PathToRepair, "Pathing to the repair NPC"),
                     new(Task_Repair.RepairAtNpc, "Repairing at the NPC Vendor"),
                     new(Task_Repair.CloseRepair, "Closing the repair window")
                 );
@@ -47,23 +46,18 @@ namespace ICE.Scheduler
                 P.TaskManager.Enqueue(() => IceLogging.Info("Starting Gamba task at the npc", "Task_HubActivities"));
                 Task_Gamba.Enqueue();
             }
-            if (CanBuyDrones)
-            {
-                P.TaskManager.Enqueue(() => IceLogging.Info("Starting the drone buying", "Task_HubActivities"));
-                Task_ArtifactSearch.EnqueueBuy();
-            }
             P.TaskManager.EnqueueMulti
             (
                 new(() => ResetAll(), "Setting all task to false"),
                 new(() => IceLogging.Info("Checking to see if we need to path back to the spot")),
                 new(PathBackToCraftingSpot, "Pathing back to our crafting spot", Utils.TaskConfig),
-                new(() => SchedulerMain.State = IceState.Start, "Swapping back to start")
+                new(() => SchedulerMain.State = IceState.GrabMission, "Swapping back to start")
             );
         }
 
         public static bool? RegisterCraftingPosition()
         {
-            if (CosmicHelper.CrafterJobList.Contains((uint)Player.Job))
+            if (CosmicHelper.CrafterJobList.Contains(Player.JobId))
                 craftingSpot = Player.Position;
 
             return true;
@@ -71,21 +65,62 @@ namespace ICE.Scheduler
 
         public static bool? PathBackToCraftingSpot()
         {
-            if (CosmicHelper.CrafterJobList.Contains((uint)Player.Job))
+            if (CosmicHelper.CrafterJobList.Contains(Player.JobId))
             {
-                if (!Task_NavmeshMove.Task_NavTo(craftingSpot, true, 1, false).Value)
+                if (craftingSpot != Vector3.Zero)
                 {
-                    return false;
+                    if (Player.Mounted && Player.DistanceTo(craftingSpot) < C.MountRadius && Player.Mounted)
+                    {
+                        if (EzThrottler.Throttle("Dismount if need be"))
+                        {
+                            IceLogging.Debug("Dismounting cause... we be mounted back to our crafting spot");
+                            Utils.Dismount();
+                        }
+                        return false;
+                    }
+                    if (!P.Navmesh.IsReady())
+                    {
+                        Utils.VnavBuildInfo();
+                        return false;
+                    }
+                    else if (!P.Navmesh.IsRunning() && Player.DistanceTo(craftingSpot) < 1)
+                    {
+
+                        craftingSpot = Vector3.Zero;
+                        return true;
+                    }
+                    else
+                    {
+                        if (!P.Navmesh.IsRunning())
+                        {
+                            if (EzThrottler.Throttle("Telling navemesh to move to crafting spot"))
+                            {
+                                IceLogging.DestinationLogs.Log(craftingSpot);
+                                P.Navmesh.PathfindAndMoveTo(craftingSpot, false);
+                            }
+                        }
+                        else
+                        {
+                            if (C.UseMountOutsideMission && Player.DistanceTo(craftingSpot) >= C.MountRadius && !PlayerHelper.CustomIsBusy && !Player.Mounted)
+                            {
+                                if (EzThrottler.Throttle("Mounting the mount to head back to craft"))
+                                {
+                                    Utils.MountAction();
+                                }
+                            }
+                        }
+
+                        return false;
+                    }
                 }
                 else
                 {
-                    IceLogging.Debug("We're back at our spot, so continuing on");
                     return true;
                 }
             }
             else
             {
-                IceLogging.Info($"We're not on a crafting job. (Allegedly) which means that we don't need to path back | Player Job: {(uint)Player.Job}");
+                IceLogging.Info($"We're not on a crafting job. (Allegedly) which means that we don't need to path back | Player Job: {Player.JobId}");
                 return true;
             }
         }
@@ -98,8 +133,6 @@ namespace ICE.Scheduler
             RelicTurnin = false;
             CosmoBuy = false;
             CanGamba = false;
-            CanBuyDrones = false;
-            CosmicHelper.Task_UpdateRelicMissionInfo();
 
             return true;
         }

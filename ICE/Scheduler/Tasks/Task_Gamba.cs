@@ -1,95 +1,82 @@
 using ECommons.GameHelpers;
+using FFXIVClientStructs.FFXIV.Client.Game.WKS;
 using ICE.Utilities.Cosmic_Helper;
 using System.Collections.Generic;
+using YamlDotNet.Core.Tokens;
 using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
-using static ICE.ConfigFiles.Config;
 
 namespace ICE.Scheduler.Tasks
 {
     internal static class Task_Gamba
     {
-        public static readonly List<Gamba> DefaultGambaItems = new()
+        public static readonly List<Config.Gamba> DefaultGambaItems = new()
         {
             // Mounts
-            new() { ItemId = 44505, Weight = 200, Type = GambaType.Mount },   // Vacuum Suit Identification Key
-            new() { ItemId = 47973, Weight = 200, Type = GambaType.Mount },   // Warp Loader Identification Key
-            new() { ItemId = 50441, Weight = 200, Type = GambaType.Mount },   // Volatile Gravity Vacuum Suit Identification Key
-            new() { ItemId = 52267, Weight = 200, Type = GambaType.Mount },   // Cosmic Armored Weapon Beta Identification Key
+            new Config.Gamba { ItemId = 44505, Weight = 200, Type = GambaType.Mount }, // Vacuum Suit Identification Key
+            new Config.Gamba { ItemId = 47973, Weight = 200, Type= GambaType.Mount }, // Warp Loader Identification Key
 
             // Emotes
-            new() { ItemId = 44509, Weight = 25, Type = GambaType.Emote },    // Ballroom Etiquette - Personal Perfection
-            new() { ItemId = 46795, Weight = 25, Type = GambaType.Emote },    // Ballroom Etiquette - Anticipating Exertion
+            new Config.Gamba { ItemId = 44509, Weight = 25, Type = GambaType.Emote }, // Ballroom Etiquette - Personal Perfection
+            new Config.Gamba { ItemId = 46795, Weight = 25, Type = GambaType.Emote }, // Ballroom Etiquette - Anticipating Exertion
 
             // Outfits
-            new() { ItemId = 47937, Weight = 50, Type = GambaType.Outfit },   // Cosmosuit Coffer
-            new() { ItemId = 47095, Weight = 50, Type = GambaType.Outfit },   // Star Pilot Attire Coffer
-            new() { ItemId = 50828, Weight = 50, Type = GambaType.Outfit },   // Powersuit Coffer
-            new() { ItemId = 52605, Weight = 25, Type = GambaType.Outfit },   // Cosmic Operator's Attire Coffer
+            new Config.Gamba { ItemId = 47937, Weight = 50, Type = GambaType.Outfit }, // Cosmosuit Coffer
+            new Config.Gamba { ItemId = 47095, Weight = 50, Type = GambaType.Outfit }, // Star Pilot Attire Coffer
 
             // Minions
-            new() { ItemId = 47966, Weight = 25, Type = GambaType.Minion },   // Micro Rover
-            new() { ItemId = 46782, Weight = 25, Type = GambaType.Minion },   // Model Suit
-            new() { ItemId = 50323, Weight = 25, Type = GambaType.Minion },   // Droningway
-            new() { ItemId = 52275, Weight = 25, Type = GambaType.Minion },   // Lite-loader
+            new Config.Gamba { ItemId = 47966, Weight = 25, Type = GambaType.Minion }, // Micro Rover
+            new Config.Gamba { ItemId = 46782, Weight = 25, Type = GambaType.Minion }, // Model Suit
 
             // Accessories
-            new() { ItemId = 48154, Weight = 5, Type = GambaType.Accessory }, // The Faces We Wear - Tinted Sunglasses
-            new() { ItemId = 48160, Weight = 5, Type = GambaType.Accessory }, // Loparasol
-            new() { ItemId = 46840, Weight = 5, Type = GambaType.Accessory }, // The Faces We Wear - Scaevan Headgear
-            new() { ItemId = 50458, Weight = 5, Type = GambaType.Accessory }, // The Faces We Wear - Holovisor
-            new() { ItemId = 50455, Weight = 5, Type = GambaType.Accessory }, // The Faces We Wear - Holospecs
-            new() { ItemId = 52449, Weight = 5, Type = GambaType.Accessory }, // The Faces We Wear - Wrap-around Sunglasses
+            new Config.Gamba { ItemId = 48154, Weight = 5, Type = GambaType.Accessory }, // The Faces We Wear - Tinted Sunglasses
+            new Config.Gamba { ItemId = 48160, Weight = 5, Type = GambaType.Accessory }, // Loparasol
+            new Config.Gamba { ItemId = 46840, Weight = 5, Type = GambaType.Accessory }, // The Faces We Wear - Scaevan Headgear
 
             // Orchestration
-            new() { ItemId = 48210, Weight = 0, Type = GambaType.Orchestrion }, // Stargazers Orchestrion Roll
-            new() { ItemId = 48220, Weight = 0, Type = GambaType.Orchestrion }, // Echoes in the Distance Orchestrion Roll
-            new() { ItemId = 48221, Weight = 0, Type = GambaType.Orchestrion }, // Close in the Distance (Instrumental) Orchestrion Roll
-            new() { ItemId = 46155, Weight = 0, Type = GambaType.Orchestrion }, // Kaleidoscope Orchestrion Roll
-            new() { ItemId = 50803, Weight = 0, Type = GambaType.Orchestrion }, // The Uncharted Way Orchestrion Roll
-            new() { ItemId = 52359, Weight = 0, Type = GambaType.Orchestrion }, // Landscaping Orchestrion Roll
-            new() { ItemId = 52648, Weight = 0, Type = GambaType.Orchestrion }, // Carrots of Brilliance Orchestrion Roll
+            new Config.Gamba { ItemId = 48210, Weight = 0, Type = GambaType.Orchestrion }, // Stargazers Orchestrion Roll
+            new Config.Gamba { ItemId = 48220, Weight = 0, Type = GambaType.Orchestrion }, // Echoes in the Distance Orchestrion Roll
+            new Config.Gamba { ItemId = 48221, Weight = 0, Type = GambaType.Orchestrion }, // Close in the Distance (Instrumental) Orchestrion Roll
+            new Config.Gamba { ItemId = 46155, Weight = 0, Type = GambaType.Orchestrion }, // Kaleidoscope Orchestrion Roll
 
             // Housing Items
-            new() { ItemId = 23892, Weight = 0, Type = GambaType.Housing }, // Verdant Partition
-            new() { ItemId = 48733, Weight = 0, Type = GambaType.Housing }, // Cosmotable
-            new() { ItemId = 48734, Weight = 0, Type = GambaType.Housing }, // Cosmolamp
-            new() { ItemId = 48136, Weight = 0, Type = GambaType.Housing }, // Drafting Table
-            new() { ItemId = 32215, Weight = 0, Type = GambaType.Housing }, // Spring Meadow Partition
-            new() { ItemId = 46175, Weight = 0, Type = GambaType.Housing }, // Portable Exoterminal
-            new() { ItemId = 46174, Weight = 0, Type = GambaType.Housing }, // Cosmokitchen Partition
-            new() { ItemId = 46173, Weight = 0, Type = GambaType.Housing }, // Cosmoseat
-            new() { ItemId = 49849, Weight = 0, Type = GambaType.Housing }, // Imitation Cosmoportal
-            new() { ItemId = 49850, Weight = 0, Type = GambaType.Housing }, // Cosmomodule Floor Panel
-            new() { ItemId = 51277, Weight = 0, Type = GambaType.Housing }, // Cosmic Metal Shelf
-            new() { ItemId = 51279, Weight = 0, Type = GambaType.Housing }, // Cosmic Partition
-            new() { ItemId = 51278, Weight = 0, Type = GambaType.Housing }, // Cosmic Steps
+            new Config.Gamba { ItemId = 23892, Weight = 0, Type = GambaType.Housing }, // Verdant Partition
+            new Config.Gamba { ItemId = 48733, Weight = 0, Type = GambaType.Housing }, // Cosmotable
+            new Config.Gamba { ItemId = 48734, Weight = 0, Type = GambaType.Housing }, // Cosmolamp
+            new Config.Gamba { ItemId = 48136, Weight = 0, Type = GambaType.Housing }, // Drafting Table
+            new Config.Gamba { ItemId = 32215, Weight = 0, Type = GambaType.Housing }, // Spring Meadow Partition
+            new Config.Gamba { ItemId = 46175, Weight = 0, Type = GambaType.Housing }, // Portable Exoterminal
+            new Config.Gamba { ItemId = 46174, Weight = 0, Type = GambaType.Housing }, // Cosmokitchen Partition
+            new Config.Gamba { ItemId = 46173, Weight = 0, Type = GambaType.Housing }, // Cosmoseat
+
 
             // Dyes
-            new() { ItemId = 52255, Weight = 0, Type = GambaType.Dye }, // Wide Spectrum #1 Dye
-            new() { ItemId = 52256, Weight = 0, Type = GambaType.Dye }, // Wide Spectrum #2 Dye
+            new Config.Gamba { ItemId = 48169, Weight = 0, Type = GambaType.Dye }, // Metallic Pink Dye
+            new Config.Gamba { ItemId = 48170, Weight = 0, Type = GambaType.Dye }, // Metallic Ruby Red Dye
+            new Config.Gamba { ItemId = 48171, Weight = 0, Type = GambaType.Dye }, // Metallic Cobalt Green Dye
+            new Config.Gamba { ItemId = 48172, Weight = 0, Type = GambaType.Dye }, // Metallic Dark Blue Dye
 
             // Materia
-            new() { ItemId = 41762, Weight = 0, Type = GambaType.Materia }, // Gatherer's Guerdon Materia XI
-            new() { ItemId = 41763, Weight = 0, Type = GambaType.Materia }, // Gatherer's Guile Materia XI
-            new() { ItemId = 41764, Weight = 0, Type = GambaType.Materia }, // Gatherer's Grasp Materia XI
-            new() { ItemId = 41765, Weight = 0, Type = GambaType.Materia }, // Craftsman's Competence Materia XI
-            new() { ItemId = 41766, Weight = 0, Type = GambaType.Materia }, // Craftsman's Cunning Materia XI
-            new() { ItemId = 41767, Weight = 0, Type = GambaType.Materia }, // Craftsman's Command Materia XI
-            new() { ItemId = 41775, Weight = 0, Type = GambaType.Materia }, // Gatherer's Guerdon Materia XII
-            new() { ItemId = 41776, Weight = 0, Type = GambaType.Materia }, // Gatherer's Guile Materia XII
-            new() { ItemId = 41777, Weight = 0, Type = GambaType.Materia }, // Gatherer's Grasp Materia XII
-            new() { ItemId = 41778, Weight = 0, Type = GambaType.Materia }, // Craftsman's Competence Materia XII
-            new() { ItemId = 41779, Weight = 0, Type = GambaType.Materia }, // Craftsman's Cunning Materia XII
-            new() { ItemId = 41780, Weight = 0, Type = GambaType.Materia }, // Craftsman's Command Materia XII
+            new Config.Gamba { ItemId = 41762, Weight = 0, Type = GambaType.Materia }, // Gatherer's Guerdon Materia XI
+            new Config.Gamba { ItemId = 41763, Weight = 0, Type = GambaType.Materia }, // Gatherer's Guile Materia XI
+            new Config.Gamba { ItemId = 41764, Weight = 0, Type = GambaType.Materia }, // Gatherer's Grasp Materia XI
+            new Config.Gamba { ItemId = 41765, Weight = 0, Type = GambaType.Materia }, // Craftsman's Competence Materia XI
+            new Config.Gamba { ItemId = 41766, Weight = 0, Type = GambaType.Materia }, // Craftsman's Cunning Materia XI
+            new Config.Gamba { ItemId = 41767, Weight = 0, Type = GambaType.Materia }, // Craftsman's Command Materia XI
+            new Config.Gamba { ItemId = 41775, Weight = 0, Type = GambaType.Materia }, // Gatherer's Guerdon Materia XII
+            new Config.Gamba { ItemId = 41776, Weight = 0, Type = GambaType.Materia }, // Gatherer's Guile Materia XII
+            new Config.Gamba { ItemId = 41777, Weight = 0, Type = GambaType.Materia }, // Gatherer's Grasp Materia XII
+            new Config.Gamba { ItemId = 41778, Weight = 0, Type = GambaType.Materia }, // Craftsman's Competence Materia XII
+            new Config.Gamba { ItemId = 41779, Weight = 0, Type = GambaType.Materia }, // Craftsman's Cunning Materia XII
+            new Config.Gamba { ItemId = 41780, Weight = 0, Type = GambaType.Materia }, // Craftsman's Command Materia XII
 
             // Other
-            new() { ItemId = 43943, Weight = 0, Type = GambaType.Other }, // Cracked Prismaticrystal
-            new() { ItemId = 43944, Weight = 0, Type = GambaType.Other }, // Cracked Novacrystal
-            new() { ItemId = 28724, Weight = 0, Type = GambaType.Other }, // Crafter's Delineation
-            new() { ItemId = 6141,  Weight = 0, Type = GambaType.Other }, // Cordial HQ
-            new() { ItemId = 48158, Weight = 0, Type = GambaType.Other }, // Magicked Prism (Cosmic Exploration)
-            new() { ItemId = 50450, Weight = 0, Type = GambaType.Other }, // Cosmic Barding
+            new Config.Gamba { ItemId = 43943, Weight = 0, Type = GambaType.Other }, // Cracked Prismaticrystal
+            new Config.Gamba { ItemId = 43944, Weight = 0, Type = GambaType.Other }, // Cracked Novacrystal
+            new Config.Gamba { ItemId = 28724, Weight = 0, Type = GambaType.Other }, // Crafter's Delineation
+            new Config.Gamba { ItemId = 6141,  Weight = 0, Type = GambaType.Other }, // Cordial HQ
+            new Config.Gamba { ItemId = 48158, Weight = 0, Type = GambaType.Other }, // Magicked Prism (Cosmic Exploration)
         };
+
         public static void EnsureGambaWeightsInitialized(bool force = false)
         {
             bool changed = false;
@@ -99,12 +86,13 @@ namespace ICE.Scheduler.Tasks
             {
                 if (C.GambaItemWeights.Any(x => x.ItemId == item.ItemId))
                     continue;
-                C.GambaItemWeights.Add(new Gamba { ItemId = item.ItemId, Weight = item.Weight, Type = item.Type });
+                C.GambaItemWeights.Add(new Config.Gamba { ItemId = item.ItemId, Weight = item.Weight, Type = item.Type });
                 changed = true;
             }
             if (changed)
                 C.Save();
         }
+
         public static void Enqueue()
         {
             EnsureGambaWeightsInitialized();
@@ -122,7 +110,7 @@ namespace ICE.Scheduler.Tasks
                 // If this is the case, then we're here to initalize the gamba
                 P.TaskManager.EnqueueMulti
                     (
-                        new(Gamba_PathTo, "Pathing to the gamba NPC"),
+                        new(PathToGambaNpc, "Pathing to the gamba NPC"),
                         new(TalkToGambaNpc, "Talk to the Gamba NPC"),
                         new(SelectGamba, "Selecting the options to go to gamba"),
                         new(GamblingTime, "Time to go gambling!", Utils.TaskConfig),
@@ -130,30 +118,50 @@ namespace ICE.Scheduler.Tasks
                     );
             }
         }
-        private static bool? Gamba_PathTo()
-        {
-            string handle = "Task_Gamba: PathTo";
-            var zoneId = Player.Territory;
 
-            if (NpcData.TryGetNpc(Player.Territory.RowId, NpcData.NpcType.Gamba, out var npcEntry))
+        private static bool? PathToGambaNpc()
+        {
+            var zoneId = Player.Territory;
+            var npcEntry = NpcData.MoonNpcs[zoneId].Where(x => x.type == NpcData.NpcType.Gamba).FirstOrDefault();
+
+            if (Player.DistanceTo(npcEntry.NpcLocation) <= 6.75f)
             {
-                Vector3 randomPos = NpcData.GetRandomPointInCircle(npcEntry.Location_Circle, 0.5f);
-                if (!Task_NavmeshMove.Task_NavTo(randomPos, distance: 5, npcLoc: npcEntry.Location_Npc).Value)
+                if (!P.Navmesh.IsReady())
                 {
-                    if (EzThrottler.Throttle("Repair move message", 1000))
-                        IceLogging.Verbose($"Pathing to repair NPC. Current distance: {Player.DistanceTo(npcEntry.Location_Npc)}", handle);
+                    Utils.VnavBuildInfo();
+                }
+                else if (P.Navmesh.IsRunning())
+                {
+                    if (Player.DistanceTo(npcEntry.NpcLocation) < 5)
+                    {
+                        IceLogging.Debug("Pathing to NPC has reached the distance thresh, stopping");
+                        P.Navmesh.Stop();
+                        return true;
+                    }
                 }
                 else
                 {
-                    IceLogging.Debug("We're close enough to the repair npc! Continuing on", handle);
+                    IceLogging.Debug($"Distance to the npc is correct, commending gamba");
                     return true;
                 }
             }
             else
             {
-                if (EzThrottler.Throttle("Error message: NPC", 5000))
-                    IceLogging.Error("Hey! We don't have this npc coded yet, which means I forgot bout it, could you let me know\n" +
-                                     $"Planet Territory ID: {Player.Territory.RowId}", handle);
+                if (!P.Navmesh.IsReady())
+                {
+                    Utils.VnavBuildInfo();
+                }
+                else if (!P.Navmesh.IsRunning())
+                {
+                    if (EzThrottler.Throttle("Pathing to repair NPC"))
+                    {
+                        IceLogging.Debug($"Pathing to: {npcEntry.Name}");
+
+                        Vector3 randomPoint = RandomUtil.GetRandomPointInBounds(npcEntry.Corner1, npcEntry.Corner2, npcEntry.Corner3, npcEntry.Corner4, npcEntry.NpcLocation.Y);
+                        IceLogging.DestinationLogs.Log(randomPoint);
+                        P.Navmesh.PathfindAndMoveTo(randomPoint, false);
+                    }
+                }
             }
 
             return false;
@@ -172,14 +180,13 @@ namespace ICE.Scheduler.Tasks
             }
             else
             {
-                if (NpcData.TryGetNpc(Player.Territory.RowId, NpcData.NpcType.Gamba, out var gambaNpc))
+                var researchId = NpcData.MoonNpcs[Player.Territory].Where(x => x.type == NpcData.NpcType.Gamba).FirstOrDefault().NpcId;
+
+                Utils.TryGetObjectByDataId(researchId, out var researchNpc);
+                if (EzThrottler.Throttle("Interacting with gambaNpc!"))
                 {
-                    Utils.TryGetObjectByDataId(gambaNpc.NpcId, out var researchNpc);
-                    if (EzThrottler.Throttle("Interacting with gambaNpc!"))
-                    {
-                        Utils.TargetgameObject(researchNpc);
-                        Utils.InteractWithObject(researchNpc);
-                    }
+                    Utils.TargetgameObject(researchNpc);
+                    Utils.InteractWithObject(researchNpc);
                 }
             }
 
@@ -216,10 +223,10 @@ namespace ICE.Scheduler.Tasks
 
             if (GenericHelpers.TryGetAddonMaster<WKSLottery>("WKSLottery", out var gamba) && gamba.IsAddonReady)
             {
-                var territory = Player.Territory.RowId;
-                if (!CosmicMoonRegistry.TryGetPlanetCreditItemId(territory, out var itemId))
-                    return false;
-
+                uint[] currencies = [45691, 48146, 48147, 48148];
+                var manager = WKSManager.Instance();
+                var zoneId = *((byte*)manager + 0x5D);
+                var itemId = currencies[zoneId];
                 PlayerHelper.GetItemCount(itemId, out var credits);
 
                 bool confirmEnabled, leftWheelEnabled, rightWheelEnabled;
@@ -296,9 +303,10 @@ namespace ICE.Scheduler.Tasks
         }
         private static unsafe bool HasEnoughCredits()
         {
-            var territory = Player.Territory.RowId;
-            if (!CosmicMoonRegistry.TryGetPlanetCreditItemId(territory, out var itemId))
-                return false;
+            uint[] currencies = [45691, 48146, 48147, 48148];
+            var manager = WKSManager.Instance();
+            var zoneId = *((byte*)manager + 0x5D);
+            var itemId = currencies[zoneId];
 
             PlayerHelper.GetItemCount(itemId, out var credits);
             return credits >= 1000;

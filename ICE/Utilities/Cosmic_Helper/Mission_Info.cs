@@ -4,7 +4,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.WKS;
 using ICE.Utilities.Cosmic_Helper;
 using static ECommons.UIHelpers.AddonMasterImplementations.AddonMaster;
 
-namespace ICE.Utilities.Cosmic_Helper;
+namespace ICE.Utilities;
 
 public static partial class CosmicHelper
 {
@@ -21,9 +21,9 @@ public static partial class CosmicHelper
             {
                 var manager = WKSManager.Instance();
                 if (manager == null)
-                    return 0;
+                    return 0; // or some default value
 
-                return manager->State.CurrentMission.MissionUnitRowId;
+                return manager->CurrentMissionUnitRowId;
             }
             catch (AccessViolationException)
             {
@@ -37,36 +37,8 @@ public static partial class CosmicHelper
             }
         }
     }
-
-    public static unsafe uint CurrentBait()
-    {
-        var manager = WKSManager.Instance();
-        if (manager == null)
-            return 0;
-
-        return manager->State.FishingBait;
-    }
-    public static unsafe uint CurrentIndividual()
-    {
-        var manager = WKSManager.Instance();
-        if (manager == null)
-            return 0;
-
-        return manager->State.CurrentMission.CollectedIndividual;
-    }
-
-    public static unsafe uint CurrentTotal()
-    {
-        var manager = WKSManager.Instance();
-        if (manager == null)
-            return 0;
-
-        return manager->State.CurrentMission.CollectedTotal;
-    }
-    // public static unsafe uint CurrentLunarDevelopment => ExcelHelper.DevGrade.GetRow(WKSManager.Instance()->DevGrade).Unknown6;
-    public static unsafe uint CurrentLunarDevelopment = 0;
-
-    public static int MaxXpKind = 7;
+    public static unsafe uint? CurrentBait => WKSManager.Instance()->FishingBait;
+    public static unsafe uint CurrentLunarDevelopment => ExcelHelper.DevGrade.GetRow(WKSManager.Instance()->DevGrade).Unknown6;
 
     public static Dictionary<int, string> ExpDictionary = new()
     {
@@ -74,22 +46,8 @@ public static partial class CosmicHelper
         { 2, "II" },
         { 3, "III" },
         { 4, "IV" },
-        { 5, "V" },
-        { 6, "VI" },
-        { 7, "VII" },
+        { 5, "V" }
     };
-
-    public class Dronebit
-    {
-        public uint creditId { get; set; } = 0;
-        public uint boxId { get; set; } = 0;
-    }
-    public class TokenInfo
-    {
-        public uint tokenId { get; set; } = 0;
-        public uint bookletId { get; set; } = 0;
-        public uint mountId { get; set; } = 0;
-    }
 
     // General use functions used across the codebase, specifically tied to cosmic related functions
     public static void OpenStellarMission()
@@ -111,172 +69,66 @@ public static partial class CosmicHelper
         }
     }
 
-    public class ClassInfo
+    public static void UpdateStateFlags()
     {
-        public int Score { get; set; } = 0;
-        public int Mastery { get; set; } = 0;
-        public int Stage_Current { get; set; } = 0;
-        public int Stage_Next { get; set; } = 0;
-        public Dictionary<int, ExpInfo> CurrentExp { get; set; } = new();
-    }
-
-    public class ExpInfo
-    {
-        public string Name { get; set; } = "";
-        public int Current { get; set; } = 0;
-        public int Needed { get; set; } = 0;
-        public int Max { get; set; } = 0;
-    }
-
-    public static unsafe Dictionary<uint, ClassInfo> Cosmic_ClassInfo()
-    {
-        Dictionary<uint, ClassInfo> cosmicClassInfo = new()
+        // just a shorthand for me to be able to grab all of it, while also just snapshotting the mission we're currently running
+        var missionInfo = CurrentMissionInfo; 
+        if (missionInfo.Attributes.HasFlag(MissionAttributes.Critical))
         {
-            [8] = new(),
-            [9] = new(),
-            [10] = new(),
-            [11] = new(),
-            [12] = new(),
-            [13] = new(),
-            [14] = new(),
-            [15] = new(),
-            [16] = new(),
-            [17] = new(),
-            [18] = new(),
-        };
-
-        var wksManagerPtr = WKSManager.Instance();
-        if (wksManagerPtr == null)
-        {
-            if (PlayerHelper.IsInCosmicZone())
-            {
-                if (EzThrottler.Throttle("Throttling log message", 3000))
-                    IceLogging.Error("WKSManager returned null");
-            }
-            return cosmicClassInfo;
+            // TODO:
+            // I really need to just add a collection point to the critical mission infomation
+            // From here, grab the mission info
+            // RedAlertCollectionPoint = infohere
         }
-
-        var wks = wksManagerPtr;
-        var researchModule = wks->ResearchModule;
-
-        if (researchModule == null || !researchModule->IsLoaded)
-        {
-            if (EzThrottler.Throttle("Throttling log message", 3000))
-                IceLogging.Error("Research Module has returned null");
-            return cosmicClassInfo;
-        }
-
-        // Use original pointer only for member function calls
-        var researchModuleFuncs = researchModule;
-
-        for (int i = 0; i < 11; i++)
-        {
-            uint jobId = (uint)i + 8;
-            byte toolClassId = (byte)(jobId - 7);
-            byte arrayIndex = (byte)(toolClassId - 1);
-
-            var score = wks->State.Scores[arrayIndex];
-            var currentStage = researchModule->CurrentStages[arrayIndex];
-            // Cap next stage by current hub (Auxesia allows higher than old flat 17).
-            var maxStage = CosmicMoonRegistry.GetMaxRelicStage((uint)Svc.ClientState.TerritoryType);
-            var nextStage = currentStage >= maxStage
-                ? maxStage
-                : (byte)(currentStage + 1);
-
-            // Mastery Score. Because ofc it's stored as a fucking item
-            var masteryScore = 0;
-            if (ExcelHelper.WKSScoreListSheet.TryGetRow((uint)i, out var scoreListSheet))
-            {
-                // Far right column aka Unknown5
-                var masteryItem = scoreListSheet.Unknown5;
-                PlayerHelper.GetItemCount(masteryItem, out masteryScore);
-            }
-
-            ClassInfo entry = new()
-            {
-                Score = score,
-                Mastery = masteryScore,
-                Stage_Current = currentStage,
-                Stage_Next = nextStage,
-            };
-
-            for (byte type = 1; type <= MaxXpKind; type++)
-            {
-                if (!researchModuleFuncs->IsTypeAvailable(toolClassId, type))
-                {
-                    break;
-                }
-
-                entry.CurrentExp[type] = new()
-                {
-                    Name = ExpDictionary.TryGetValue(type, out var expName) ? expName : "???",
-                    Needed = researchModuleFuncs->GetNeededAnalysis(toolClassId, type),
-                    Current = researchModuleFuncs->GetCurrentAnalysis(toolClassId, type),
-                    Max = researchModuleFuncs->GetMaxAnalysis(toolClassId, type),
-                };
-            }
-
-            cosmicClassInfo[jobId] = entry;
-        }
-
-        return cosmicClassInfo;
-    }
-    public unsafe static void Update_MissionCompletion()
-    {
-        foreach (var mission in CosmicHelper.SheetMissionDict)
-            mission.Value.CompletionStatus = CosmicHandler.MissionStatus(mission.Key);
+        if (missionInfo.Attributes.HasFlag(MissionAttributes.Craft))
+            SchedulerMain.State |= IceState.Craft;
     }
 
-    /// <summary>Counts gold vs total for missions that are not provisional or critical on a hub/job.</summary>
-    public static (int Golded, int Total) CountStandardMissionGold(uint jobId, uint territoryId)
+    public unsafe static (int classScore, int cappedClassScore, int totalScores, uint classId) GetCosmicClassScores(bool useSelectedJob = false, uint jobId = 0)
     {
-        int golded = 0, total = 0;
-        foreach (var (_, info) in SheetMissionDict)
+        int classScore = 0;
+        int cappedClassScore = 0;
+        int totalScores = 0;
+        var wksManager = WKSManager.Instance();
+        var currentMissionId = wksManager->CurrentMissionUnitRowId;
+
+        uint classId;
+
+        if (useSelectedJob)
         {
-            if (info.TerritoryId != territoryId || !info.Jobs.Contains(jobId))
-                continue;
-            if (info.IsProvisional || info.IsCritical)
-                continue;
-
-            total++;
-            if (info.CompletionStatus == Status.Gold)
-                golded++;
-        }
-
-        return (golded, total);
-    }
-
-    public static bool AllStandardMissionsGolded(uint jobId, uint territoryId)
-    {
-        var (golded, total) = CountStandardMissionGold(jobId, territoryId);
-        return total > 0 && golded == total;
-    }
-
-    public static unsafe bool Task_UpdateRelicMissionInfo()
-    {
-        string tag = "Task: Update Cosmic Info";
-
-        if (PlayerHelper.IsScreenReady())
-        {
-            var wksManagerPtr = WKSManager.Instance();
-            if (wksManagerPtr == null)
-            {
-                if (EzThrottler.Throttle("Update Stats"))
-                    IceLogging.Verbose("Waiting for the wksManager to be loaded", tag);
-
-                return false;
-            }
-            else
-            {
-                Update_MissionCompletion();
-                // IceLogging.Verbose("Updated cosmic dictionary to have proper values", tag);
-                return true;
-            }
+            // For UI that should respect C.SelectedJob
+            classId = C.SelectedJob;
         }
         else
         {
-            IceLogging.Verbose("Waiting for screen to be ready...", tag);
-            return false;
+            // For overlay that should show current/mission job
+            if (currentMissionId > 0 && CosmicHelper.SheetMissionDict.TryGetValue(currentMissionId, out var missionInfo))
+            {
+                if (jobId != 0)
+                    classId = jobId;
+                else if (missionInfo.Jobs.Contains(Player.JobId))
+                    classId = Player.JobId;
+                else
+                    classId = missionInfo.Jobs.First();
+            }
+            else if (CosmicHelper.CrafterJobList.Contains(Player.JobId) || CosmicHelper.GatheringJobList.Contains(Player.JobId))
+                classId = Player.JobId;
+            else
+                classId = C.SelectedJob;
         }
+
+        if (classId is >= 8 and <= 18)
+        {
+            var scores = wksManager->Scores;
+
+            classScore = scores[(int)classId - 8];
+            cappedClassScore = Math.Min(500_000, classScore);
+
+            totalScores = 0;
+            for (int i = 0; i < scores.Length; ++i)
+                totalScores += Math.Min(500_000, scores[i]);
+        }
+
+        return (classScore, cappedClassScore, totalScores, classId);
     }
 }

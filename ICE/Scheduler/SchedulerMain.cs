@@ -11,9 +11,7 @@ namespace ICE.Scheduler
         {
             State = Start;
             IceLogging.Info($"Setting State to: {State} / Enabling Plugin");
-            Mission_Settings.SelectedJob = (uint)Player.Job;
-            IceLogging.Info($"Player starting job upon pressing the start: {Mission_Settings.SelectedJob}");
-            GenericManager.StorePandoraStates();
+            Mission_Settings.StartJob = Player.JobId;
             return true;
         }
         internal static bool DisablePlugin()
@@ -21,7 +19,6 @@ namespace ICE.Scheduler
             IceLogging.Debug("Stopping the plugin state", "[Schedular - Disable Plugin]");
             P.TaskManager.Abort();
             State = IceState.Idle;
-            GenericManager.RestorePandoraStates();
             if (P.Navmesh.Installed)
             {
                 if (P.Navmesh.IsRunning())
@@ -40,7 +37,7 @@ namespace ICE.Scheduler
 
         internal static void Tick()
         {
-            if (P.TaskManager.NumQueuedTasks == 0 && State != Idle)
+            if (Throttles.GenericThrottle && P.TaskManager.NumQueuedTasks == 0 && State != Idle)
             {
                 switch (State)
                 {
@@ -49,8 +46,7 @@ namespace ICE.Scheduler
                     case Spiritbond: Task_Spiritbond.Enqueue(); break;
                     case Repair: Task_Repair.Enqueue(); break;
                     case HubReturn: Task_HubActivities.Enqueue(); break;
-                    case GrabMission: Task_CheckMissions.Enqueue(); break;
-                    case Waiting: Task_CheckMissions.EnqueueWaitRecheck(); break;
+                    case GrabMission: Task_FindMission.Enqueue(); break;
                     case AbandonMission: Task_AbandonMission.Enqueue(); break;
                     case ExecutingMission: Task_ExecuteMission.Enqueue(); break;
                     case ScoreCheck: Task_CheckScore.Enqueue(); break;
@@ -60,7 +56,6 @@ namespace ICE.Scheduler
                     case Fish: Task_Fishing.Enqueue(); break;
                     case DualClass: Task_DualClass.Enqueue(); break;
                     case ManualMode: Task_Manual.Enqueue(); break;
-                    case ArtifactSearch: Task_ArtifactSearch.Enqueue_DroneCheck(); break;
                     default: DisablePlugin(); break;
                 }
             }

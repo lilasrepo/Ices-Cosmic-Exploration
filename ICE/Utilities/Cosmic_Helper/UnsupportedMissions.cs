@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
 
-namespace ICE.Utilities.Cosmic_Helper
+namespace ICE.Utilities.Cosmic
 {
     /// <summary>
     /// IDs of missions that should be disabled and shown as unsupported.
@@ -9,7 +9,21 @@ namespace ICE.Utilities.Cosmic_Helper
     {
         public static readonly HashSet<uint> Ids = new HashSet<uint>
         {
-            // Oizyr Missions
+            0,
+
+            479, 
+            481, 482, 
+            484, 
+            486, 487,
+            489, 490, 491, 492, 493, 494, 495,
+            // 508,509, // Dual Craft (A Rank)
+            511, 510, // Dual Craft (Ex+ Rank)
+            543,
+
+            1003, 
+            // 1004, 1005, 
+            1006, 
+            // blacklisted mission ID
         };
     }
 }
