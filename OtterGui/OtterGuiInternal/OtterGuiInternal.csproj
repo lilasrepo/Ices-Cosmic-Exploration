@@ -23,7 +23,7 @@
         <Use_DalamudPackager>false</Use_DalamudPackager>
     </PropertyGroup>
   <PropertyGroup>
-    <DalamudLibPath>$(MSBuildThisFileDirectory)..\..\..\..\TC_ok\_dalamud_api13\</DalamudLibPath>
+    <DalamudLibPath>$(MSBuildThisFileDirectory)..\..\..\..\ref\_dalamud_api13\</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Newtonsoft.Json">

@@ -24,3 +24,5 @@ ICE/Compat/*
 # Consequence, by design: v1.0.0.1-TC13 is re-clobbered rather than superseded, so Dalamud offers
 # no update and anyone already on v1.0.0.1 must delete and reinstall. Publishing therefore needs
 # -AllowStaleRepublish; the Layer-1 guard firing here is correct, not a mistake to route around.
+# Auto-promoted by plugin_update on 2026-12-12
+ICE/ICE.csproj

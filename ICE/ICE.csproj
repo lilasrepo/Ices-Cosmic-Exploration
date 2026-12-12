@@ -28,7 +28,7 @@
 
 
 	<PropertyGroup>
-		<Version>1.0.0.3</Version>
+		<Version>1.0.0.700</Version>
 		<Description>Who said we couldn't explore the moon!.</Description>
 		<PackageProjectUrl>https://github.com/goatcorp/ICE</PackageProjectUrl>
 		<PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
@@ -41,7 +41,7 @@
 		<NoWarn>CS8618; CS8625; CS8629; Dalamud001; </NoWarn>
 	</PropertyGroup>
   <PropertyGroup>
-    <DalamudLibPath>$(MSBuildThisFileDirectory)..\..\..\TC_ok\_dalamud_api13\</DalamudLibPath>
+    <DalamudLibPath>$(MSBuildThisFileDirectory)..\..\..\ref\_dalamud_api13\</DalamudLibPath>
   </PropertyGroup>
 
 
@@ -91,6 +91,7 @@
 		<ProjectReference Include="..\ECommons\ECommons\ECommons.csproj" />
 		<PackageReference Include="NAudio" Version="2.3.0" />
 		<ProjectReference Include="..\ffxiv_pictomancy\Pictomancy\Pictomancy.csproj" />
+		<ProjectReference Include="..\..\NotificationMaster\NotificationMasterAPI\NotificationMasterAPI\NotificationMasterAPI.csproj" /> <!-- porting-note(api13): upstream vendors NotificationMasterAPI a156768 (net10, ICallGateSubscriber.HasFunction is API15-only); reference the TC NotificationMaster port instead, same IPC names -->
 	</ItemGroup>
 
 	<ItemGroup>
