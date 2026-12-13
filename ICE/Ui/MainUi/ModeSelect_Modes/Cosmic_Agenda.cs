@@ -45,7 +45,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
         {
             if (ImGui.BeginTabBar("Agenda Mode: Tabs"))
             {
-                if (ImGui.BeginTabItem("Current Agenda"))
+                if (ImGui.BeginTabItem(TcLoc.L("Current Agenda")))
                 {
                     float scale = ImGuiHelpers.GlobalScale;
 
@@ -121,8 +121,8 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                         {
                             if (table)
                             {
-                                ImGui.TableSetupColumn("Icon", ImGuiTableColumnFlags.WidthFixed, 24);
-                                ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
+                                ImGui.TableSetupColumn(TcLoc.L("Icon"), ImGuiTableColumnFlags.WidthFixed, 24);
+                                ImGui.TableSetupColumn(TcLoc.L("Name"), ImGuiTableColumnFlags.WidthStretch);
 
                                 foreach (var jobId in JobOptions)
                                 {
@@ -187,7 +187,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                     ImGui.SameLine();
                     using (ImRaii.Disabled(SelectedOption == PlaylistOptions.None))
                     {
-                        if (ImGui.Button("Add to Cosmic Agenda"))
+                        if (ImGui.Button(TcLoc.L("Add to Cosmic Agenda")))
                         {
                             var mode = ModeSelect.Standard;
                             if (SelectedOption is PlaylistOptions.SelectedRelicLv
@@ -216,18 +216,18 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                     var validAgenda = C.Cosmic_Agenda.Count() > 0;
                     using (ImRaii.Disabled(!validAgenda))
                     {
-                        if (ImGui.Button("Save to Favorites"))
+                        if (ImGui.Button(TcLoc.L("Save to Favorites")))
                         {
                             ImGui.OpenPopup("Agenda Info: Profile Save");
                         }
                     }
                     if (ImGui.BeginPopup("Agenda Info: Profile Save"))
                     {
-                        ImGui.InputText("Name", ref profileName);
+                        ImGui.InputText(TcLoc.L("Name"), ref profileName);
                         ImGui.InputTextMultiline("Description", ref profileDescription);
                         using (ImRaii.Disabled(profileName == string.Empty))
                         {
-                            if (ImGui.Button("Save"))
+                            if (ImGui.Button(TcLoc.L("Save")))
                             {
                                 AgendaProfileInfo newProfile = new()
                                 {
@@ -253,12 +253,12 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                     ImGui.EndTabItem();
                 }
 
-                if (ImGui.BeginTabItem("Saved Agenda's"))
+                if (ImGui.BeginTabItem(TcLoc.L("Saved Agenda's")))
                 {
                     List<AgendaProfileInfo> listToRemove = new();
 
                     // Export button — copies to clipboard
-                    if (ImGui.Button("Export to Clipboard"))
+                    if (ImGui.Button(TcLoc.L("Export to Clipboard")))
                     {
                         ImGui.SetClipboardText(ExportProfile(SelectedAgenda));
                     }
@@ -269,7 +269,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                     ImGui.SetNextItemWidth(300);
                     ImGui.InputText("##ImportBox", ref _importBuffer, 5028);
                     ImGui.SameLine();
-                    if (ImGui.Button("Import"))
+                    if (ImGui.Button(TcLoc.L("Import")))
                     {
                         if (TryImportProfile(_importBuffer, out var imported))
                         {
@@ -318,13 +318,13 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                         if (ImGui.BeginChild("Agenda Viewer: Details", new(rightPanelWidth, childHeight), true))
                         {
                             var agenda = SelectedAgenda;
-                            ImGui.Text($"Profile Name: {agenda.Name}");
-                            ImGui.TextWrapped($"Description: {agenda.Description}");
+                            ImGui.Text(TcLoc.T($"Profile Name: {agenda.Name}"));
+                            ImGui.TextWrapped(TcLoc.T($"Description: {agenda.Description}"));
 
                             bool held = ImGui.IsKeyDown(ImGuiKey.LeftShift) || ImGui.IsKeyDown(ImGuiKey.RightShift);
                             using (ImRaii.Disabled(!held))
                             {
-                                if (ImGui.Button("Apply to agenda"))
+                                if (ImGui.Button(TcLoc.L("Apply to agenda")))
                                 {
                                     C.Cosmic_Agenda = agenda.MissionList.Select(a => a.Clone()).ToList();
                                     C.Save();
@@ -332,27 +332,27 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                             }
                             if (!held && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                             {
-                                ImGui.SetTooltip("Hold shift to allow applying");
+                                ImGui.SetTooltip(TcLoc.T("Hold shift to allow applying"));
                             }
 
                             ImGui.SameLine();
                             bool cntrlHeld = ImGui.IsKeyDown(ImGuiKey.LeftCtrl) || ImGui.IsKeyDown(ImGuiKey.RightCtrl);
                             using (ImRaii.Disabled(!cntrlHeld))
                             {
-                                if (ImGui.Button("Delete Profile"))
+                                if (ImGui.Button(TcLoc.L("Delete Profile")))
                                     listToRemove.Add(SelectedAgenda);
                             }
                             if (!cntrlHeld && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                             {
-                                ImGui.SetTooltip("Hold Control to delete profile");
+                                ImGui.SetTooltip(TcLoc.T("Hold Control to delete profile"));
                             }
 
                             if (ImGui.BeginTable("Agenda Missions Table: Favorites Info", 4, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
                             {
-                                ImGui.TableSetupColumn("Job");
-                                ImGui.TableSetupColumn("Agenda");
-                                ImGui.TableSetupColumn("Run Until..");
-                                ImGui.TableSetupColumn("Mode Select");
+                                ImGui.TableSetupColumn(TcLoc.L("Job"));
+                                ImGui.TableSetupColumn(TcLoc.L("Agenda"));
+                                ImGui.TableSetupColumn(TcLoc.L("Run Until.."));
+                                ImGui.TableSetupColumn(TcLoc.L("Mode Select"));
 
                                 for (int i = 0; i < agenda.MissionList.Count; i++)
                                 {
@@ -404,7 +404,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                     }
                     else
                     {
-                        ImGui.TextWrapped("You currently don't have any profiles saved! Please either make one and save, or import if you would like to populate this listing");
+                        ImGui.TextWrapped(TcLoc.T("You currently don't have any profiles saved! Please either make one and save, or import if you would like to populate this listing"));
                     }
 
                     ImGui.EndTabItem();
@@ -445,12 +445,12 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                 if (PlaylistTable)
                 {
                     ImGui.TableSetupColumn("##Reorder");
-                    ImGui.TableSetupColumn("Job");
-                    ImGui.TableSetupColumn("Agenda");
-                    ImGui.TableSetupColumn("Run Until..");
-                    ImGui.TableSetupColumn("Mode Select");
-                    ImGui.TableSetupColumn("Remove");
-                    ImGui.TableSetupColumn("Progress", ImGuiTableColumnFlags.WidthStretch);
+                    ImGui.TableSetupColumn(TcLoc.L("Job"));
+                    ImGui.TableSetupColumn(TcLoc.L("Agenda"));
+                    ImGui.TableSetupColumn(TcLoc.L("Run Until.."));
+                    ImGui.TableSetupColumn(TcLoc.L("Mode Select"));
+                    ImGui.TableSetupColumn(TcLoc.L("Remove"));
+                    ImGui.TableSetupColumn(TcLoc.L("Progress"), ImGuiTableColumnFlags.WidthStretch);
 
                     ImGui.TableHeadersRow();
 
@@ -481,8 +481,8 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                         {
                             if (ImGui.BeginTable("JobTable", 2, ImGuiTableFlags.BordersInnerV))
                             {
-                                ImGui.TableSetupColumn("Icon", ImGuiTableColumnFlags.WidthFixed, 24);
-                                ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
+                                ImGui.TableSetupColumn(TcLoc.L("Icon"), ImGuiTableColumnFlags.WidthFixed, 24);
+                                ImGui.TableSetupColumn(TcLoc.L("Name"), ImGuiTableColumnFlags.WidthStretch);
 
                                 foreach (var jobId in JobOptions)
                                 {
@@ -600,11 +600,11 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                                 var classScore = CosmicHelper.Cosmic_ClassInfo();
                                 if (classScore.TryGetValue(agendaInfo.SelectedJob, out var job))
                                 {
-                                    ImGui.SetTooltip($"Current Score: {job.Score:N0}");
+                                    ImGui.SetTooltip(TcLoc.T($"Current Score: {job.Score:N0}"));
                                 }
                                 else
                                 {
-                                    ImGui.SetTooltip($"No score can be loaded");
+                                    ImGui.SetTooltip(TcLoc.T($"No score can be loaded"));
                                 }
                             }
                         }
@@ -621,11 +621,11 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                                 var masteryScore = CosmicHelper.Cosmic_ClassInfo();
                                 if (masteryScore.TryGetValue(agendaInfo.SelectedJob, out var job))
                                 {
-                                    ImGui.SetTooltip($"Current Mastery: {job.Mastery:N0}");
+                                    ImGui.SetTooltip(TcLoc.T($"Current Mastery: {job.Mastery:N0}"));
                                 }
                                 else
                                 {
-                                    ImGui.SetTooltip("No Mastery info can be loaded");
+                                    ImGui.SetTooltip(TcLoc.T("No Mastery info can be loaded"));
                                 }
                             }
                         }
@@ -770,8 +770,8 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                             if (ImGui.IsItemHovered())
                             {
                                 ImGui.BeginTooltip();
-                                ImGui.Text($"Current: {current:N0}");
-                                ImGui.Text($"Goal: {goal:N0}");
+                                ImGui.Text(TcLoc.T($"Current: {current:N0}"));
+                                ImGui.Text(TcLoc.T($"Goal: {goal:N0}"));
                                 ImGui.EndTooltip();
                             }
                         }

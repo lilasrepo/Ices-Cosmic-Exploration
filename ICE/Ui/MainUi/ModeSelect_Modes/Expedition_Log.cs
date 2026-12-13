@@ -46,7 +46,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
 
             if (ImGui.BeginChild("Detailed Class View", new(rightPanelWidth, childHeight), true))
             {
-                if (ImGui_Ice.SliderButton("Hide Completed", "Hide Completed", ref HideCompleted))
+                if (ImGui_Ice.SliderButton("Hide Completed", TcLoc.T("Hide Completed"), ref HideCompleted))
                 {
                     ResetCompletionTable();
                 }
@@ -59,8 +59,8 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
         {
             if (ImGui.BeginTable("Class Selection Table", 2, ImGuiTableFlags.SizingFixedFit))
             {
-                ImGui.TableSetupColumn("Icon");
-                ImGui.TableSetupColumn("Name");
+                ImGui.TableSetupColumn(TcLoc.L("Icon"));
+                ImGui.TableSetupColumn(TcLoc.L("Name"));
 
                 foreach (var jobInfo in CosmicHelper.ClassInfoDict.OrderBy(x => x.Key))
                 {
@@ -85,7 +85,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                 ImGui.Image(allClassTexture.Handle, new Vector2(20, 20));
 
                 ImGui.TableNextColumn();
-                if (ImGui.Selectable("All Classes", SelectedJob == 0, ImGuiSelectableFlags.SpanAllColumns))
+                if (ImGui.Selectable(TcLoc.L("All Classes"), SelectedJob == 0, ImGuiSelectableFlags.SpanAllColumns))
                 {
                     SelectedJob = 0;
                     ResetCompletionTable();
@@ -318,12 +318,12 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
 
                 if (ImGui.BeginTable("Class Progress: All", 7, ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders | ImGuiTableFlags.SizingFixedFit))
                 {
-                    ImGui.TableSetupColumn("Job");
-                    ImGui.TableSetupColumn("Relic");
+                    ImGui.TableSetupColumn(TcLoc.L("Job"));
+                    ImGui.TableSetupColumn(TcLoc.L("Relic"));
                     ImGui.TableSetupColumn("##Relic_XPBar");
-                    ImGui.TableSetupColumn("Score");
+                    ImGui.TableSetupColumn(TcLoc.L("Score"));
                     ImGui.TableSetupColumn("##Score_XPBar");
-                    ImGui.TableSetupColumn("Mastery");
+                    ImGui.TableSetupColumn(TcLoc.L("Mastery"));
                     ImGui.TableSetupColumn("##Mastery_XPBar");
 
                     ImGui.TableHeadersRow();
@@ -409,12 +409,12 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                 var jobStatus = expInfo[SelectedJob];
                 if (ImGui.BeginTable("Specific Class Details", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Borders))
                 {
-                    ImGui.TableSetupColumn("Info");
-                    ImGui.TableSetupColumn("ExpBar");
+                    ImGui.TableSetupColumn(TcLoc.L("Info"));
+                    ImGui.TableSetupColumn(TcLoc.L("ExpBar"));
 
                     ImGui.TableNextRow();
                     ImGui.TableSetColumnIndex(0);
-                    ImGui_Ice.Table_FullCenterText($"Class Score");
+                    ImGui_Ice.Table_FullCenterText(TcLoc.T($"Class Score"));
 
                     ImGui.TableNextRow();
                     ImGui.TableSetColumnIndex(0);
@@ -436,7 +436,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
 
                     ImGui.TableNextRow();
                     ImGui.TableSetColumnIndex(0);
-                    ImGui_Ice.Table_FullCenterText($"Mastery Score");
+                    ImGui_Ice.Table_FullCenterText(TcLoc.T($"Mastery Score"));
 
                     ImGui.TableNextRow();
                     ImGui.TableSetColumnIndex(0);
@@ -458,7 +458,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
 
                     ImGui.TableNextRow();
                     ImGui.TableSetColumnIndex(0);
-                    ImGui.Text($"Stage");
+                    ImGui.Text(TcLoc.T($"Stage"));
 
                     ImGui.TableNextRow();
                     ImGui.TableSetColumnIndex(0);

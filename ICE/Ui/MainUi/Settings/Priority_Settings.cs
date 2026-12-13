@@ -10,21 +10,21 @@ namespace ICE.Ui.MainUi.Settings
         {
             if (ImGui.BeginTabBar("Mission Priority Settings"))
             {
-                if (ImGui.BeginTabItem("Mission Priority Order"))
+                if (ImGui.BeginTabItem(TcLoc.L("Mission Priority Order")))
                 {
                     MissionTypeOrderUi();
 
                     ImGui.EndTabItem();
                 }
 
-                if (ImGui.BeginTabItem("Provisional: Type Order"))
+                if (ImGui.BeginTabItem(TcLoc.L("Provisional: Type Order")))
                 {
                     TypePriorityUi();
 
                     ImGui.EndTabItem();
                 }
 
-                if (ImGui.BeginTabItem("Provisional: Job Order"))
+                if (ImGui.BeginTabItem(TcLoc.L("Provisional: Job Order")))
                 {
                     JobPriorityUi();
 
@@ -49,9 +49,9 @@ namespace ICE.Ui.MainUi.Settings
 
             if (ImGui.BeginTable("Type Priority Table", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders))
             {
-                ImGui.TableSetupColumn("ReOrder");
-                ImGui.TableSetupColumn("Icon");
-                ImGui.TableSetupColumn("Type");
+                ImGui.TableSetupColumn(TcLoc.L("ReOrder"));
+                ImGui.TableSetupColumn(TcLoc.L("Icon"));
+                ImGui.TableSetupColumn(TcLoc.L("Type"));
 
                 ImGui.TableHeadersRow();
 
@@ -103,11 +103,11 @@ namespace ICE.Ui.MainUi.Settings
 
         private static void MissionTypeOrderUi()
         {
-            ImGui.Text("Mission Search Priority");
+            ImGui.Text(TcLoc.T("Mission Search Priority"));
             ImGui_Ice.IconWithTooltip(
                 FontAwesomeIcon.InfoCircle, 
-                "Order you would like to do the actions. It will work from the top down.\n" +
-                "So if you Have Red Arert -> Drone Search, if a red alert isn't available, it will proceed to use a drone box if it can");
+                TcLoc.T("Order you would like to do the actions. It will work from the top down.\n" +
+                "So if you Have Red Arert -> Drone Search, if a red alert isn't available, it will proceed to use a drone box if it can"));
 
             _dragDrop_MissionType ??= new ImGuiEx.RealtimeDragDrop<MissionTypes>(
                 "MissionTypeDragDrop",
@@ -119,9 +119,9 @@ namespace ICE.Ui.MainUi.Settings
 
             if (ImGui.BeginTable("Mission Type Table", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders))
             {
-                ImGui.TableSetupColumn("ReOrder");
-                ImGui.TableSetupColumn("Icon");
-                ImGui.TableSetupColumn("Type");
+                ImGui.TableSetupColumn(TcLoc.L("ReOrder"));
+                ImGui.TableSetupColumn(TcLoc.L("Icon"));
+                ImGui.TableSetupColumn(TcLoc.L("Type"));
 
                 ImGui.TableHeadersRow();
 
@@ -165,7 +165,7 @@ namespace ICE.Ui.MainUi.Settings
                     {
                         ImGui.SameLine();
                         ImGui_Ice.IconWithTooltip(FontAwesomeIcon.ExclamationTriangle,
-                            "Finding drone locations is turned off, so we're just going to ignore this. If you want to run this, please enable it");
+                            TcLoc.T("Finding drone locations is turned off, so we're just going to ignore this. If you want to run this, please enable it"));
                     }
 
                     ImGui.PopID();
@@ -181,12 +181,12 @@ namespace ICE.Ui.MainUi.Settings
 
         private static void JobPriorityUi()
         {
-            ImGui.Text("Provisional Job Priority");
+            ImGui.Text(TcLoc.T("Provisional Job Priority"));
             ImGui_Ice.IconWithTooltip(FontAwesomeIcon.InfoCircle,
-                "Order you would like to do the provisional mission in, if multiple are selected and the option to do multiple classes is enabled");
+                TcLoc.T("Order you would like to do the provisional mission in, if multiple are selected and the option to do multiple classes is enabled"));
 
             bool provisionalAllJobs = C.GrindAllProvisionals;
-            if (ImGui_Ice.SliderButton("##Provisional_AllJobsToggle", "Allow for all Provisional Jobs", ref provisionalAllJobs))
+            if (ImGui_Ice.SliderButton("##Provisional_AllJobsToggle", TcLoc.T("Allow for all Provisional Jobs"), ref provisionalAllJobs))
             {
                 C.GrindAllProvisionals = provisionalAllJobs;
                 C.Save();
@@ -202,9 +202,9 @@ namespace ICE.Ui.MainUi.Settings
 
             if (ImGui.BeginTable("Job Priority Order", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders))
             {
-                ImGui.TableSetupColumn("ReOrder");
-                ImGui.TableSetupColumn("Icon");
-                ImGui.TableSetupColumn("Type");
+                ImGui.TableSetupColumn(TcLoc.L("ReOrder"));
+                ImGui.TableSetupColumn(TcLoc.L("Icon"));
+                ImGui.TableSetupColumn(TcLoc.L("Type"));
 
                 ImGui.TableHeadersRow();
 

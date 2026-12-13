@@ -49,11 +49,11 @@ using System.Collections.Generic;namespace ICE.Ui
 
             var maxRelicStage = CosmicMoonRegistry.GetMaxRelicStage((uint)Svc.ClientState.TerritoryType);
 
-            ImGui.Text($"Stage: {stage}");
+            ImGui.Text(TcLoc.T($"Stage: {stage}"));
             if (MaxStage)
             {
                 ImGui.SameLine();
-                ImGui.Text("[MAX]");
+                ImGui.Text(TcLoc.T("[MAX]"));
             }
             foreach (var type in XPTable)
             {

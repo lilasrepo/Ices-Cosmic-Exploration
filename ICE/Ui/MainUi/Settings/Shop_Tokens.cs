@@ -18,13 +18,13 @@ namespace ICE.Ui.MainUi.Settings
             var enableMountBuy = C.PlanetMount_Enable;
             var mountBuyAmount = C.PlanetMount_Amount;
 
-            if (ImGui.Checkbox("Buy Booklets", ref enableBooklet))
+            if (ImGui.Checkbox(TcLoc.L("Buy Booklets"), ref enableBooklet))
             {
                 C.BookletBuy_Enable = enableBooklet;
                 C.SaveDebounced();
             }
             ImGui.SetNextItemWidth(200);
-            if (ImGui.InputInt("Buy Booklets @", ref bookletAmount))
+            if (ImGui.InputInt(TcLoc.L("Buy Booklets @"), ref bookletAmount))
             {
                 if (bookletAmount > 99)
                 {
@@ -33,13 +33,13 @@ namespace ICE.Ui.MainUi.Settings
                 }
             }
 
-            if (ImGui.Checkbox("Buy Mounts", ref enableMountBuy))
+            if (ImGui.Checkbox(TcLoc.L("Buy Mounts"), ref enableMountBuy))
             {
                 C.PlanetMount_Enable = enableMountBuy;
                 C.SaveDebounced();
             }
             ImGui.SetNextItemWidth(200);
-            if (ImGui.InputInt("Buy Mount @", ref mountBuyAmount))
+            if (ImGui.InputInt(TcLoc.L("Buy Mount @"), ref mountBuyAmount))
             {
                 if (mountBuyAmount > 59)
                 {
@@ -50,11 +50,11 @@ namespace ICE.Ui.MainUi.Settings
 
             if (ImGui.BeginTable("Mount Token Info", 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Borders))
             {
-                ImGui.TableSetupColumn("Planet");
-                ImGui.TableSetupColumn("Tokens");
-                ImGui.TableSetupColumn("Booklets");
-                ImGui.TableSetupColumn("Mount");
-                ImGui.TableSetupColumn("Unlocked");
+                ImGui.TableSetupColumn(TcLoc.L("Planet"));
+                ImGui.TableSetupColumn(TcLoc.L("Tokens"));
+                ImGui.TableSetupColumn(TcLoc.L("Booklets"));
+                ImGui.TableSetupColumn(TcLoc.L("Mount"));
+                ImGui.TableSetupColumn(TcLoc.L("Unlocked"));
 
                 ImGui.TableHeadersRow();
 
@@ -76,8 +76,8 @@ namespace ICE.Ui.MainUi.Settings
                             if (ImGui.IsItemHovered())
                             {
                                 ImGui.BeginTooltip();
-                                ImGui.Text($"Item ID: {entry.Value.tokenId}");
-                                ImGui.Text($"Name: {tokenSheet.Name}");
+                                ImGui.Text(TcLoc.T($"Item ID: {entry.Value.tokenId}"));
+                                ImGui.Text(TcLoc.T($"Name: {tokenSheet.Name}"));
                                 ImGui.EndTooltip();
                             }
                         }
@@ -92,8 +92,8 @@ namespace ICE.Ui.MainUi.Settings
                             if (ImGui.IsItemHovered())
                             {
                                 ImGui.BeginTooltip();
-                                ImGui.Text($"Item ID: {entry.Value.bookletId}");
-                                ImGui.Text($"Name: {bookletSheet.Name}");
+                                ImGui.Text(TcLoc.T($"Item ID: {entry.Value.bookletId}"));
+                                ImGui.Text(TcLoc.T($"Name: {bookletSheet.Name}"));
                                 ImGui.EndTooltip();
                             }
                         }
@@ -108,8 +108,8 @@ namespace ICE.Ui.MainUi.Settings
                             if (ImGui.IsItemHovered())
                             {
                                 ImGui.BeginTooltip();
-                                ImGui.Text($"Item ID: {entry.Value.mountId}");
-                                ImGui.Text($"Name: {mountSheet.Name}");
+                                ImGui.Text(TcLoc.T($"Item ID: {entry.Value.mountId}"));
+                                ImGui.Text(TcLoc.T($"Name: {mountSheet.Name}"));
                                 ImGui.EndTooltip();
                             }
                         }

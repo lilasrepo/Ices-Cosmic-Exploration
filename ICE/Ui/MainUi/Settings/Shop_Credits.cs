@@ -26,7 +26,7 @@ namespace ICE.Ui.MainUi.Settings
 
             bool BuyItems = C.BuyItems;
 
-            if (ImGui.Checkbox("Buy Items", ref BuyItems))
+            if (ImGui.Checkbox(TcLoc.L("Buy Items"), ref BuyItems))
             {
                 C.BuyItems = BuyItems;
                 C.StopOnceHitCosmoCredits = false;
@@ -37,14 +37,14 @@ namespace ICE.Ui.MainUi.Settings
             if (ImGui.IsItemHovered())
             {
                 ImGui.BeginTooltip();
-                ImGui.Text("This is your personalized shopping list that you can create that it will run when you hit a certain amount of credits.");
-                ImGui.Text("Here's what each of the following does:");
-                ImGui.BulletText("Keep: Will buy up to that many items to make sure that you have in your inventory. This count doesn't go down between runs.\n" +
-                                 "Useful for things like cordials where you want to always have a certain amount on hand");
-                ImGui.BulletText("Buy: Will buy X amount of those items, as it buys it from the vendor, the number will decrease until it hits 0.\n" +
-                                 "Good for one off buys, or something that you only need a particular amount of");
-                ImGui.BulletText("Keep Buying: Once the other 2 have been met (Keep/Buy), it will constantly buy this item if it has the credits to do so.\n" +
-                                 "This can only be set to 1 item, and gererally used for things you want to just spend your credits on");
+                ImGui.Text(TcLoc.T("This is your personalized shopping list that you can create that it will run when you hit a certain amount of credits."));
+                ImGui.Text(TcLoc.T("Here's what each of the following does:"));
+                ImGui.BulletText(TcLoc.T("Keep: Will buy up to that many items to make sure that you have in your inventory. This count doesn't go down between runs.\n" +
+                                 "Useful for things like cordials where you want to always have a certain amount on hand"));
+                ImGui.BulletText(TcLoc.T("Buy: Will buy X amount of those items, as it buys it from the vendor, the number will decrease until it hits 0.\n" +
+                                 "Good for one off buys, or something that you only need a particular amount of"));
+                ImGui.BulletText(TcLoc.T("Keep Buying: Once the other 2 have been met (Keep/Buy), it will constantly buy this item if it has the credits to do so.\n" +
+                                 "This can only be set to 1 item, and gererally used for things you want to just spend your credits on"));
                 ImGui.EndTooltip();
             }
             ImGui.NewLine();
@@ -53,14 +53,14 @@ namespace ICE.Ui.MainUi.Settings
             int CosmoKeepAmount = C.CosmoKeepAmount;
 
             ImGui.SetNextItemWidth(150);
-            if (ImGui.SliderInt("Go buy items when you reach", ref buyAtAmount, 0, 30000))
+            if (ImGui.SliderInt(TcLoc.L("Go buy items when you reach"), ref buyAtAmount, 0, 30000))
             {
                 C.CosmoBuyAtAmount = buyAtAmount;
                 C.SaveDebounced();
             }
 
             ImGui.SetNextItemWidth(150);
-            if (ImGui.SliderInt("Keep this much Cosmocredits", ref CosmoKeepAmount, 0, buyAtAmount))
+            if (ImGui.SliderInt(TcLoc.L("Keep this much Cosmocredits"), ref CosmoKeepAmount, 0, buyAtAmount))
             {
                 C.CosmoKeepAmount = CosmoKeepAmount;
                 C.SaveDebounced();
@@ -69,28 +69,28 @@ namespace ICE.Ui.MainUi.Settings
             CheckConfigState();
             if (Task_BuyCosmoItems.CanPurchaseAnyItem())
             {
-                ImGui.Text("You can buy cosmocredit items from the list!");
+                ImGui.Text(TcLoc.T("You can buy cosmocredit items from the list!"));
             }
             else
             {
-                ImGui.Text("You can't buy any items with your current credit value/items (tis fine, this just a test)");
+                ImGui.Text(TcLoc.T("You can't buy any items with your current credit value/items (tis fine, this just a test)"));
             }
 
-            if (ImGui.Button("Add Material/Dyes/Items"))
+            if (ImGui.Button(TcLoc.L("Add Material/Dyes/Items")))
             {
                 ImGui.OpenPopup("CosmocreditMateriaPopup");
             }
 
             ImGui.SameLine();
 
-            if (ImGui.Button("Add Armor/Housing/Mounts"))
+            if (ImGui.Button(TcLoc.L("Add Armor/Housing/Mounts")))
             {
                 ImGui.OpenPopup("Cosmocredit_MountArmorPopup");
             }
 
             ImGui.SameLine();
             
-            if (ImGui.Button("Clear shopping list"))
+            if (ImGui.Button(TcLoc.L("Clear shopping list")))
             {
                 C.CosmoShopping.Clear();
                 C.CosmoShoppingOrder.Clear();
@@ -126,8 +126,8 @@ namespace ICE.Ui.MainUi.Settings
 
                 if (ImGui.BeginTable("Cosmo Materia Shop", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg, new Vector2(0, 250)))
                 {
-                    ImGui.TableSetupColumn("Icons", ImGuiTableColumnFlags.WidthFixed, 20);
-                    ImGui.TableSetupColumn("Names", ImGuiTableColumnFlags.WidthStretch);
+                    ImGui.TableSetupColumn(TcLoc.L("Icons"), ImGuiTableColumnFlags.WidthFixed, 20);
+                    ImGui.TableSetupColumn(TcLoc.L("Names"), ImGuiTableColumnFlags.WidthStretch);
 
                     foreach (var item in Shop_Cosmocredits.Shop_MateriaDye)
                     {
@@ -148,8 +148,8 @@ namespace ICE.Ui.MainUi.Settings
 
                 if (ImGui.BeginTable("Cosmo Gear Shop", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg, new Vector2(0, 250)))
                 {
-                    ImGui.TableSetupColumn("Icons", ImGuiTableColumnFlags.WidthFixed, 20);
-                    ImGui.TableSetupColumn("Names", ImGuiTableColumnFlags.WidthStretch);
+                    ImGui.TableSetupColumn(TcLoc.L("Icons"), ImGuiTableColumnFlags.WidthFixed, 20);
+                    ImGui.TableSetupColumn(TcLoc.L("Names"), ImGuiTableColumnFlags.WidthStretch);
 
                     foreach (var item in Shop_Cosmocredits.Shop_MountsCards)
                     {
@@ -199,25 +199,25 @@ namespace ICE.Ui.MainUi.Settings
         {
             if (orderList.Count == 0)
             {
-                ImGui.TextDisabled($"No items in {tableName} shopping list");
+                ImGui.TextDisabled(TcLoc.T($"No items in {tableName} shopping list"));
                 return;
             }
 
-            ImGui.Text($"{tableName} ({orderList.Count} items)");
+            ImGui.Text(TcLoc.T($"{tableName} ({orderList.Count} items)"));
 
             dragDrop.Begin();
 
             if (ImGui.BeginTable($"Shopping_{tableName}", 10, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders))
             {
-                ImGui.TableSetupColumn("Order", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("Name");
-                ImGui.TableSetupColumn("Have", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("Cost", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("Kind", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("Unlocked", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("Keep", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("Buy", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("Keep Buying", ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableSetupColumn(TcLoc.L("Order"), ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableSetupColumn(TcLoc.L("Name"));
+                ImGui.TableSetupColumn(TcLoc.L("Have"), ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableSetupColumn(TcLoc.L("Cost"), ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableSetupColumn(TcLoc.L("Kind"), ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableSetupColumn(TcLoc.L("Unlocked"), ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableSetupColumn(TcLoc.L("Keep"), ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableSetupColumn(TcLoc.L("Buy"), ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableSetupColumn(TcLoc.L("Keep Buying"), ImGuiTableColumnFlags.WidthFixed);
                 ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed);
 
                 ImGui.TableHeadersRow();
@@ -277,7 +277,7 @@ namespace ICE.Ui.MainUi.Settings
 
             // Unlocked (for consumable items like mounts, orchestrion rolls, cards, etc.)
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(UnlockState.IsItemUnlockable(itemInfo) ? UnlockState.IsItemUnlocked(itemInfo) ? "Yes" : "No" : "-");
+            ImGui.TextUnformatted(UnlockState.IsItemUnlockable(itemInfo) ? UnlockState.IsItemUnlocked(itemInfo) ? TcLoc.T("Yes") : TcLoc.T("No") : "-");
 
             // Keep Amount
             ImGui.TableNextColumn();

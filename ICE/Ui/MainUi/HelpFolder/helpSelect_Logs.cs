@@ -20,12 +20,12 @@ namespace ICE.Ui.MainUi.HelpFolder
                 if (!headerChild.Success) return; // Ensures that it was loaded properly before continuing.
                 if (ImGui.BeginTabBar("Ice Log Tabs"))
                 {
-                    if (ImGui.BeginTabItem("Main Logs"))
+                    if (ImGui.BeginTabItem(TcLoc.L("Main Logs")))
                     {
                         LogHelperViewer();
                         ImGui.EndTabItem();
                     }
-                    if (ImGui.BeginTabItem("Destination Logs"))
+                    if (ImGui.BeginTabItem(TcLoc.L("Destination Logs")))
                     {
                         DestinationLogViewer();
                         ImGui.EndTabItem();
@@ -38,7 +38,7 @@ namespace ICE.Ui.MainUi.HelpFolder
 
         public static void Draw_Debug()
         {
-            if (ImGui.Button("Copy logs to clipboard"))
+            if (ImGui.Button(TcLoc.L("Copy logs to clipboard")))
             {
                 LogSystem.CopyToClipboard();
             }
@@ -49,10 +49,10 @@ namespace ICE.Ui.MainUi.HelpFolder
         {
             // Search input
             ImGui.SetNextItemWidth(300);
-            ImGui.InputTextWithHint("##LogSearch", "Search logs...", ref searchFilter, 256);
+            ImGui.InputTextWithHint("##LogSearch", TcLoc.T("Search logs..."), ref searchFilter, 256);
 
             ImGui.SameLine();
-            if (ImGui.Button("Copy Logs"))
+            if (ImGui.Button(TcLoc.L("Copy Logs")))
             {
                 LogSystem.CopyToClipboard();
             }
@@ -66,11 +66,11 @@ namespace ICE.Ui.MainUi.HelpFolder
 
             if (ImGui.BeginTable("LogTable", 5, flags))
             {
-                ImGui.TableSetupColumn("Time");
-                ImGui.TableSetupColumn("Count");
-                ImGui.TableSetupColumn("Level");
-                ImGui.TableSetupColumn("Category");
-                ImGui.TableSetupColumn("Message", ImGuiTableColumnFlags.WidthStretch);
+                ImGui.TableSetupColumn(TcLoc.L("Time"));
+                ImGui.TableSetupColumn(TcLoc.L("Count"));
+                ImGui.TableSetupColumn(TcLoc.L("Level"));
+                ImGui.TableSetupColumn(TcLoc.L("Category"));
+                ImGui.TableSetupColumn(TcLoc.L("Message"), ImGuiTableColumnFlags.WidthStretch);
                 ImGui.TableHeadersRow();
 
                 // Filter logs based on search input
@@ -108,7 +108,7 @@ namespace ICE.Ui.MainUi.HelpFolder
                     // Show count if > 1
                     if (log.Count > 1)
                     {
-                        ImGui.TextColored(new Vector4(1, 0.5f, 0, 1), $"x{log.Count}");  // Orange for visibility
+                        ImGui.TextColored(new Vector4(1, 0.5f, 0, 1), TcLoc.T($"x{log.Count}"));  // Orange for visibility
                     }
                     else
                     {
@@ -146,10 +146,10 @@ namespace ICE.Ui.MainUi.HelpFolder
 
             if (ImGui.BeginTable("Destination Log Viewer", 5, flags))
             {
-                ImGui.TableSetupColumn("Timestamp");
-                ImGui.TableSetupColumn("Start");
-                ImGui.TableSetupColumn("Destination");
-                ImGui.TableSetupColumn("Distance");
+                ImGui.TableSetupColumn(TcLoc.L("Timestamp"));
+                ImGui.TableSetupColumn(TcLoc.L("Start"));
+                ImGui.TableSetupColumn(TcLoc.L("Destination"));
+                ImGui.TableSetupColumn(TcLoc.L("Distance"));
 
                 ImGui.TableHeadersRow();
 
@@ -175,7 +175,7 @@ namespace ICE.Ui.MainUi.HelpFolder
                     Table_VertCenterText($"{log.Distance}");
 
                     ImGui.TableNextColumn();
-                    if (ImGui.Button("Copy Info"))
+                    if (ImGui.Button(TcLoc.L("Copy Info")))
                     {
                         var clipboardText = new StringBuilder();
                         clipboardText.AppendLine($"Start: X: {log.PlayerStart.X:N2}, Y: {log.PlayerStart.Y:N2}, Z: {log.PlayerStart.Z:N2}");

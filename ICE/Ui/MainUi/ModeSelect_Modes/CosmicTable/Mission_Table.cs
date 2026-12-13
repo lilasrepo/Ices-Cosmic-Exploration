@@ -315,8 +315,8 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text("This mission is currently missing stuff to allow it to work. It might be planet locked, or could be just needs mapped out\n" +
-                        "I'll get to it when my world gets to it o/");
+                    ImGui.Text(TcLoc.T("This mission is currently missing stuff to allow it to work. It might be planet locked, or could be just needs mapped out\n" +
+                        "I'll get to it when my world gets to it o/"));
                     ImGui.EndTooltip();
                 }
             }
@@ -329,7 +329,7 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text("This mission doesn't have a fishing preset yet, this is your warning for this.");
+                    ImGui.Text(TcLoc.T("This mission doesn't have a fishing preset yet, this is your warning for this."));
                     ImGui.EndTooltip();
                 }
             }
@@ -342,8 +342,8 @@ public static class CosmicTables
                     {
                         if (tooltip.Success)
                         {
-                            ImGui.Text("HEY! YOU DON'T HAVE COLLECTABLES UNLOCKED. YOU CAN'T DO THESE MISSIONS");
-                            ImGui.Text("Go to Idyllshire and accept the quest \"Inscrutable Taste\"");
+                            ImGui.Text(TcLoc.T("HEY! YOU DON'T HAVE COLLECTABLES UNLOCKED. YOU CAN'T DO THESE MISSIONS"));
+                            ImGui.Text(TcLoc.T("Go to Idyllshire and accept the quest \"Inscrutable Taste\""));
                         }
                     }
                 }
@@ -358,8 +358,8 @@ public static class CosmicTables
                     {
                         if (tooltip.Success)
                         {
-                            ImGui.Text("HEY! YOU DON'T HAVE REDUCABLES UNLOCKED. YOU CAN'T DO THESE MISSIONS");
-                            ImGui.Text("Go to Mor Dhona and accept the quest \"No Longer a Collectable\"");
+                            ImGui.Text(TcLoc.T("HEY! YOU DON'T HAVE REDUCABLES UNLOCKED. YOU CAN'T DO THESE MISSIONS"));
+                            ImGui.Text(TcLoc.T("Go to Mor Dhona and accept the quest \"No Longer a Collectable\""));
                         }
                     }
                 }
@@ -384,7 +384,7 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text($"X: {mission.SheetInfo.MapPosition.X:N0}, Z: {mission.SheetInfo.MapPosition.Y:N0}");
+                    ImGui.Text(TcLoc.T($"X: {mission.SheetInfo.MapPosition.X:N0}, Z: {mission.SheetInfo.MapPosition.Y:N0}"));
                     ImGui.EndTooltip();
                 }
             }
@@ -399,11 +399,11 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text($"Critical Route: {mission.SheetInfo.Critical_MapKey}");
+                    ImGui.Text(TcLoc.T($"Critical Route: {mission.SheetInfo.Critical_MapKey}"));
                     ImGui.Separator();
-                    ImGui.Text($"Map Cordinates: {criticalInfo.X} | {criticalInfo.Y}");
+                    ImGui.Text(TcLoc.T($"Map Cordinates: {criticalInfo.X} | {criticalInfo.Y}"));
                     ImGui.Separator();
-                    ImGui.Text($"World Position: {criticalInfo.WorldCords.X:N2} | {criticalInfo.WorldCords.Y:N2} | {criticalInfo.WorldCords.Z:N2}");
+                    ImGui.Text(TcLoc.T($"World Position: {criticalInfo.WorldCords.X:N2} | {criticalInfo.WorldCords.Y:N2} | {criticalInfo.WorldCords.Z:N2}"));
                     ImGui.EndTooltip();
                 }
 #endif
@@ -794,7 +794,7 @@ public static class CosmicTables
                         if (ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
-                            ImGui.Text("Time Slot");
+                            ImGui.Text(TcLoc.T("Time Slot"));
                             ImGui.Text($"{item.SheetInfo.StartTime:D2}:00 - {item.SheetInfo.EndTime:D2}:00");
                             ImGui.EndTooltip();
                         }
@@ -804,11 +804,11 @@ public static class CosmicTables
                         if (ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
-                            ImGui.Text($"Sequence Missions");
+                            ImGui.Text(TcLoc.T($"Sequence Missions"));
                             if (item.SheetInfo.SequenceMissions_Previous.Count() > 0)
                             {
                                 ImGui.Separator();
-                                ImGui.Text($"Previous Missions");
+                                ImGui.Text(TcLoc.T($"Previous Missions"));
                                 foreach (var mission in item.SheetInfo.SequenceMissions_Previous)
                                 {
                                     ImGuiEx.IconWithText(FontAwesomeIcon.ListOl, $"[{mission}] {CosmicHelper.SheetMissionDict[mission].Name}");
@@ -817,7 +817,7 @@ public static class CosmicTables
                             if (item.SheetInfo.SequenceMissions_Next.Count() > 0)
                             {
                                 ImGui.Separator();
-                                ImGui.Text($"Next Missions");
+                                ImGui.Text(TcLoc.T($"Next Missions"));
                                 foreach (var mission in item.SheetInfo.SequenceMissions_Next)
                                 {
                                     ImGuiEx.IconWithText(FontAwesomeIcon.ListOl, $"[{mission}] {CosmicHelper.SheetMissionDict[mission].Name}");
@@ -935,20 +935,20 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text($"Click button to view external details");
+                    ImGui.Text(TcLoc.T($"Click button to view external details"));
                     ImGui.Separator();
-                    ImGui.Text($"[Average] Rewards per minute");
+                    ImGui.Text(TcLoc.T($"[Average] Rewards per minute"));
                     if (C.MissionConfig.TryGetValue(item.Id, out var config))
                     {
-                        ImGui.Text($"Total Completions: {config.TotalCompletions:N0}/{config.TotalAttempts:N0}");
+                        ImGui.Text(TcLoc.T($"Total Completions: {config.TotalCompletions:N0}/{config.TotalAttempts:N0}"));
                     }
                     if (ImGui.BeginTable($"Score Info Table_{item.SheetInfo.MissionId}", 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders))
                     {
-                        ImGui.TableSetupColumn("Kind");
-                        ImGui.TableSetupColumn("Score");
-                        ImGui.TableSetupColumn("Credits");
-                        ImGui.TableSetupColumn("Planetary");
-                        ImGui.TableSetupColumn("Tokens");
+                        ImGui.TableSetupColumn(TcLoc.L("Kind"));
+                        ImGui.TableSetupColumn(TcLoc.L("Score"));
+                        ImGui.TableSetupColumn(TcLoc.L("Credits"));
+                        ImGui.TableSetupColumn(TcLoc.L("Planetary"));
+                        ImGui.TableSetupColumn(TcLoc.L("Tokens"));
 
                         ImGui.TableHeadersRow();
 
@@ -1036,7 +1036,7 @@ public static class CosmicTables
                 string masterPopup = "Master Settings: Popup";
 
                 ImGui.PushID($"Mission_{item.Id}");
-                if (ImGui.Button("Master Settings"))
+                if (ImGui.Button(TcLoc.L("Master Settings")))
                 {
                     ImGui.OpenPopup(masterPopup);
                 }
@@ -1053,31 +1053,31 @@ public static class CosmicTables
                         var itemTurnin = selectedMode == TurninState.Master_Items;
 
 
-                        if (ImGui.RadioButton("Timed Turnin##TurninGoalRadio", timeExpired))
+                        if (ImGui.RadioButton(TcLoc.L("Timed Turnin##TurninGoalRadio"), timeExpired))
                         {
                             configInfo.TurninGoal = TurninState.TimeExpired;
                             C.SaveDebounced();
                         }
                         if (ImGui.IsItemHovered())
                         {
-                            ImGui.SetTooltip("Will turnin once the timer runs out\n" +
+                            ImGui.SetTooltip(TcLoc.T("Will turnin once the timer runs out\n" +
                                 "Currently there isn't a way to stop artisan from crafting, it's been requested\n" +
-                                "Please give it time");
+                                "Please give it time"));
                         }
 
                         ImGui.Separator();
-                        if (ImGui.RadioButton("Score Goal##ScoreGoalRadio", scoreMode))
+                        if (ImGui.RadioButton(TcLoc.L("Score Goal##ScoreGoalRadio"), scoreMode))
                         {
                             configInfo.TurninGoal = TurninState.Master_Score;
                             C.SaveDebounced();
                         }
                         if (ImGui.IsItemHovered())
                         {
-                            ImGui.SetTooltip("Will turnin when 1 of the 2 things are met:\n" +
+                            ImGui.SetTooltip(TcLoc.T("Will turnin when 1 of the 2 things are met:\n" +
                                 "1: Score that you personally have set has been met\n" +
                                 "2: Timer has ran out\n" +
                                 "You can set your score with this mode yourself, due to not knowing the scoring break points\n" +
-                                "Yet");
+                                "Yet"));
                         }
                         ImGui.SameLine();
                         var masterScore = configInfo.Master_Score;
@@ -1091,16 +1091,16 @@ public static class CosmicTables
                         if (item.SheetInfo.Jobs.ContainsAny(CosmicHelper.CrafterJobList))
                         {
                             ImGui.Separator();
-                            if (ImGui.RadioButton("After X Crafts", itemTurnin))
+                            if (ImGui.RadioButton(TcLoc.L("After X Crafts"), itemTurnin))
                             {
                                 configInfo.TurninGoal = TurninState.Master_Items;
                                 C.SaveDebounced();
                             }
                             if (ImGui.IsItemHovered())
                             {
-                                ImGui.SetTooltip("Will turn in after X amount of crafts have been completed\n" +
+                                ImGui.SetTooltip(TcLoc.T("Will turn in after X amount of crafts have been completed\n" +
                                     "Good if you're goal is to just craft a certain amount and not worry bout score\n" +
-                                    "DO NOT. SET THIS TO SOME REDICULOUS AMOUNT AND ASK WHY IT DOESN'T WORK");
+                                    "DO NOT. SET THIS TO SOME REDICULOUS AMOUNT AND ASK WHY IT DOESN'T WORK"));
                             }
                             ImGui.SameLine();
                             var itemCount = configInfo.Master_Items;
@@ -1113,16 +1113,16 @@ public static class CosmicTables
                         }
 
                         ImGui.Separator();
-                        if (ImGui.RadioButton("Quick Turnin##QuickTurninRadio", quickTurnin))
+                        if (ImGui.RadioButton(TcLoc.L("Quick Turnin##QuickTurninRadio"), quickTurnin))
                         {
                             configInfo.TurninGoal = TurninState.Gold;
                             C.SaveDebounced();
                         }
                         if (ImGui.IsItemHovered())
                         {
-                            ImGui.SetTooltip("Will turnin the mission as soon as it can\n" +
+                            ImGui.SetTooltip(TcLoc.T("Will turnin the mission as soon as it can\n" +
                                 "Very useful for quick score farming, mount tokens.\n" +
-                                "For BTN/MIN, this will gather the non-collectable item");
+                                "For BTN/MIN, this will gather the non-collectable item"));
                         }
                     }
 
@@ -1319,7 +1319,7 @@ public static class CosmicTables
                 var job = item.SheetInfo.Jobs.Where(x => CosmicHelper.CrafterJobList.Contains(x)).First();
                 var icon = CosmicHelper.ClassInfoDict[job].JobIcon;
 
-                if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), "Crafter Recipies", $"{item.Id}_{item.SheetInfo.Name}_Craft", jobIconSize))
+                if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), TcLoc.T("Crafter Recipies"), $"{item.Id}_{item.SheetInfo.Name}_Craft", jobIconSize))
                 {
                     ImGui.OpenPopup("Craft Settings: Recipies");
                 }
@@ -1328,7 +1328,7 @@ public static class CosmicTables
                 {
                     ImGui.TextDisabled($"{item.Id}");
                     ImGui.SameLine();
-                    ImGui.Text($"Mission: {sheetInfo.Name}");
+                    ImGui.Text(TcLoc.T($"Mission: {sheetInfo.Name}"));
 
                     CrafterManagement(sheetInfo, item.Id);
 
@@ -1356,18 +1356,18 @@ public static class CosmicTables
                             profileName = profileSetting.Name;
                         }
 
-                        if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), "Gather Profile", $"{item.Id}_{item.SheetInfo.Name}_BTN/MIN", jobIconSize, 0.5f, 2))
+                        if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), TcLoc.T("Gather Profile"), $"{item.Id}_{item.SheetInfo.Name}_BTN/MIN", jobIconSize, 0.5f, 2))
                         {
                             ImGui.OpenPopup($"Select Gather Profile");
                         }
                         if (ImGui.IsItemHovered())
                         {
-                            ImGui.SetTooltip("Select gathering profile");
+                            ImGui.SetTooltip(TcLoc.T("Select gathering profile"));
                         }
                         if (ImGui.BeginPopup($"Select Gather Profile"))
                         {
-                            ImGui.Text($"Mission: [{item.Id}] {item.SheetInfo.Name}");
-                            ImGui.Text($"Currently Selected: {profileName}");
+                            ImGui.Text(TcLoc.T($"Mission: [{item.Id}] {item.SheetInfo.Name}"));
+                            ImGui.Text(TcLoc.T($"Currently Selected: {profileName}"));
                             ImGui.Separator();
 
                             foreach (var profile in C.GatherProfiles)
@@ -1389,7 +1389,7 @@ public static class CosmicTables
                 }
                 else
                 {
-                    ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), "Collectable / Auto", $"{item.Id}_{item.SheetInfo.Name}", jobIconSize);
+                    ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), TcLoc.T("Collectable / Auto"), $"{item.Id}_{item.SheetInfo.Name}", jobIconSize);
                 }
             }
             else if (fishProfile)
@@ -1399,42 +1399,42 @@ public static class CosmicTables
                     var job = item.SheetInfo.Jobs.Where(x => CosmicHelper.GatheringJobList.Contains(x)).First();
                     var icon = CosmicHelper.ClassInfoDict[job].JobIcon;
 
-                    if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), "Fishing Profile", $"{item.Id}_{item.SheetInfo.Name}_FSH", jobIconSize))
+                    if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), TcLoc.T("Fishing Profile"), $"{item.Id}_{item.SheetInfo.Name}_FSH", jobIconSize))
                     {
                         ImGui.OpenPopup("Select Fishing Profile");
                     }
                     if (ImGui.BeginPopup("Select Fishing Profile"))
                     {
-                        ImGui.Text($"Fishing profile: {sheetInfo.Name}");
+                        ImGui.Text(TcLoc.T($"Fishing profile: {sheetInfo.Name}"));
                         ImGui.Separator();
                         bool builtInPreset = config.Use_BuildinPreset;
-                        if (ImGui.Checkbox("Use Built In Preset", ref builtInPreset))
+                        if (ImGui.Checkbox(TcLoc.L("Use Built In Preset"), ref builtInPreset))
                         {
                             config.Use_BuildinPreset = builtInPreset;
                             C.Save();
                         }
-                        ImGuiEx.HelpMarker("Having this enabled means it will use the default preset that is included with the plugin for autohook. \n" +
-                                           "If you would like to use one that you already have in autohook, you can un-checkmark this and type the name of it below");
+                        ImGuiEx.HelpMarker(TcLoc.T("Having this enabled means it will use the default preset that is included with the plugin for autohook. \n" +
+                                           "If you would like to use one that you already have in autohook, you can un-checkmark this and type the name of it below"));
                         using (ImRaii.Disabled(builtInPreset))
                         {
                             string presetName = config.AutoHookPresetName;
                             ImGui.SetNextItemWidth(200);
-                            if (ImGui.InputText("Preset Name", ref presetName))
+                            if (ImGui.InputText(TcLoc.L("Preset Name"), ref presetName))
                             {
                                 config.AutoHookPresetName = presetName;
                                 C.SaveDebounced();
                             }
-                            if (ImGui.Button("Try and apply above profile"))
+                            if (ImGui.Button(TcLoc.L("Try and apply above profile")))
                             {
                                 P.AutoHook.SetPreset(presetName);
                             }
                             if (ImGui.IsItemHovered())
                             {
-                                ImGui.SetTooltip("Allows testing to make sure that you have the preset name\n" +
-                                    "typed in correctly. This is *case* specific so");
+                                ImGui.SetTooltip(TcLoc.T("Allows testing to make sure that you have the preset name\n" +
+                                    "typed in correctly. This is *case* specific so"));
                             }
                             ImGui.SameLine();
-                            if (ImGui.Button("Clear Profile"))
+                            if (ImGui.Button(TcLoc.L("Clear Profile")))
                             {
                                 config.AutoHookPresetName = string.Empty;
                                 C.SaveDebounced();
@@ -1472,7 +1472,7 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text($"Average SPM: {sheetInfo.BestSPM.SPM:N2}");
+                    ImGui.Text(TcLoc.T($"Average SPM: {sheetInfo.BestSPM.SPM:N2}"));
                     ImGui.Text($"{sheetInfo.BestSPM.NoteInfo}");
                     ImGui.EndTooltip();
                 }
@@ -1488,7 +1488,7 @@ public static class CosmicTables
                     ImGui.BeginTooltip();
                     if (sheetInfo.SequenceMissions_Next.Count() > 0)
                     {
-                        ImGui.Text("Next Sequence:");
+                        ImGui.Text(TcLoc.T("Next Sequence:"));
                         foreach (var mission in sheetInfo.SequenceMissions_Next)
                         {
                             var seqInfo = CosmicHelper.SheetMissionDict[mission];
@@ -1497,7 +1497,7 @@ public static class CosmicTables
                     }
                     if (sheetInfo.SequenceMissions_Previous.Count() > 0)
                     {
-                        ImGui.Text("Previous Sequence:");
+                        ImGui.Text(TcLoc.T("Previous Sequence:"));
                         foreach (var mission in sheetInfo.SequenceMissions_Previous)
                         {
                             var seqInfo = CosmicHelper.SheetMissionDict[mission];
@@ -1525,7 +1525,7 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text("The following missions are required to have gold before you can do this one");
+                    ImGui.Text(TcLoc.T("The following missions are required to have gold before you can do this one"));
                     foreach (var mission in sheetInfo.MissionUnlock)
                     {
                         ImGui_Ice.CompletionStatusIcon(CosmicHelper.SheetMissionDict[mission]);
@@ -1707,7 +1707,7 @@ public static class CosmicTables
                         if (ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
-                            ImGui.Text("Time Slot");
+                            ImGui.Text(TcLoc.T("Time Slot"));
                             ImGui.Text($"{item.SheetInfo.StartTime:D2}:00 - {item.SheetInfo.EndTime:D2}:00");
                             ImGui.EndTooltip();
                         }
@@ -1717,11 +1717,11 @@ public static class CosmicTables
                         if (ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
-                            ImGui.Text($"Sequence Missions");
+                            ImGui.Text(TcLoc.T($"Sequence Missions"));
                             if (item.SheetInfo.SequenceMissions_Previous.Count() > 0)
                             {
                                 ImGui.Separator();
-                                ImGui.Text($"Previous Missions");
+                                ImGui.Text(TcLoc.T($"Previous Missions"));
                                 foreach (var mission in item.SheetInfo.SequenceMissions_Previous)
                                 {
                                     ImGuiEx.IconWithText(FontAwesomeIcon.ListOl, $"[{mission}] {CosmicHelper.SheetMissionDict[mission].Name}");
@@ -1730,7 +1730,7 @@ public static class CosmicTables
                             if (item.SheetInfo.SequenceMissions_Next.Count() > 0)
                             {
                                 ImGui.Separator();
-                                ImGui.Text($"Next Missions");
+                                ImGui.Text(TcLoc.T($"Next Missions"));
                                 foreach (var mission in item.SheetInfo.SequenceMissions_Next)
                                 {
                                     ImGuiEx.IconWithText(FontAwesomeIcon.ListOl, $"[{mission}] {CosmicHelper.SheetMissionDict[mission].Name}");
@@ -1864,7 +1864,7 @@ public static class CosmicTables
                 string masterPopup = "Master Settings: Popup";
 
                 ImGui.PushID($"Mission_{item.Id}");
-                if (ImGui.Button("Master Settings"))
+                if (ImGui.Button(TcLoc.L("Master Settings")))
                 {
                     ImGui.OpenPopup(masterPopup);
                 }
@@ -1881,31 +1881,31 @@ public static class CosmicTables
                         var itemTurnin = selectedMode == TurninState.Master_Items;
 
 
-                        if (ImGui.RadioButton("Timed Turnin##TurninGoalRadio", timeExpired))
+                        if (ImGui.RadioButton(TcLoc.L("Timed Turnin##TurninGoalRadio"), timeExpired))
                         {
                             configInfo.TurninGoal = TurninState.TimeExpired;
                             C.SaveDebounced();
                         }
                         if (ImGui.IsItemHovered())
                         {
-                            ImGui.SetTooltip("Will turnin once the timer runs out\n" +
+                            ImGui.SetTooltip(TcLoc.T("Will turnin once the timer runs out\n" +
                                 "Currently there isn't a way to stop artisan from crafting, it's been requested\n" +
-                                "Please give it time");
+                                "Please give it time"));
                         }
 
                         ImGui.Separator();
-                        if (ImGui.RadioButton("Score Goal##ScoreGoalRadio", scoreMode))
+                        if (ImGui.RadioButton(TcLoc.L("Score Goal##ScoreGoalRadio"), scoreMode))
                         {
                             configInfo.TurninGoal = TurninState.Master_Score;
                             C.SaveDebounced();
                         }
                         if (ImGui.IsItemHovered())
                         {
-                            ImGui.SetTooltip("Will turnin when 1 of the 2 things are met:\n" +
+                            ImGui.SetTooltip(TcLoc.T("Will turnin when 1 of the 2 things are met:\n" +
                                 "1: Score that you personally have set has been met\n" +
                                 "2: Timer has ran out\n" +
                                 "You can set your score with this mode yourself, due to not knowing the scoring break points\n" +
-                                "Yet");
+                                "Yet"));
                         }
                         ImGui.SameLine();
                         var masterScore = configInfo.Master_Score;
@@ -1919,16 +1919,16 @@ public static class CosmicTables
                         if (item.SheetInfo.Jobs.ContainsAny(CosmicHelper.CrafterJobList))
                         {
                             ImGui.Separator();
-                            if (ImGui.RadioButton("After X Crafts", itemTurnin))
+                            if (ImGui.RadioButton(TcLoc.L("After X Crafts"), itemTurnin))
                             {
                                 configInfo.TurninGoal = TurninState.Master_Items;
                                 C.SaveDebounced();
                             }
                             if (ImGui.IsItemHovered())
                             {
-                                ImGui.SetTooltip("Will turn in after X amount of crafts have been completed\n" +
+                                ImGui.SetTooltip(TcLoc.T("Will turn in after X amount of crafts have been completed\n" +
                                     "Good if you're goal is to just craft a certain amount and not worry bout score\n" +
-                                    "DO NOT. SET THIS TO SOME REDICULOUS AMOUNT AND ASK WHY IT DOESN'T WORK");
+                                    "DO NOT. SET THIS TO SOME REDICULOUS AMOUNT AND ASK WHY IT DOESN'T WORK"));
                             }
                             ImGui.SameLine();
                             var itemCount = configInfo.Master_Items;
@@ -1941,16 +1941,16 @@ public static class CosmicTables
                         }
 
                         ImGui.Separator();
-                        if (ImGui.RadioButton("Quick Turnin##QuickTurninRadio", quickTurnin))
+                        if (ImGui.RadioButton(TcLoc.L("Quick Turnin##QuickTurninRadio"), quickTurnin))
                         {
                             configInfo.TurninGoal = TurninState.Gold;
                             C.SaveDebounced();
                         }
                         if (ImGui.IsItemHovered())
                         {
-                            ImGui.SetTooltip("Will turnin the mission as soon as it can\n" +
+                            ImGui.SetTooltip(TcLoc.T("Will turnin the mission as soon as it can\n" +
                                 "Very useful for quick score farming, mount tokens.\n" +
-                                "For BTN/MIN, this will gather the non-collectable item");
+                                "For BTN/MIN, this will gather the non-collectable item"));
                         }
                     }
 
@@ -2036,7 +2036,7 @@ public static class CosmicTables
                 var job = item.SheetInfo.Jobs.Where(x => CosmicHelper.CrafterJobList.Contains(x)).First();
                 var icon = CosmicHelper.ClassInfoDict[job].JobIcon;
 
-                if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), "Crafter Recipies", $"{item.Id}_{item.SheetInfo.Name}", jobIconSize))
+                if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), TcLoc.T("Crafter Recipies"), $"{item.Id}_{item.SheetInfo.Name}", jobIconSize))
                 {
                     ImGui.OpenPopup("Craft Settings: Recipies");
                 }
@@ -2045,7 +2045,7 @@ public static class CosmicTables
                 {
                     ImGui.TextDisabled($"{item.Id}");
                     ImGui.SameLine();
-                    ImGui.Text($"Mission: {sheetInfo.Name}");
+                    ImGui.Text(TcLoc.T($"Mission: {sheetInfo.Name}"));
 
                     CrafterManagement(sheetInfo, item.Id);
 
@@ -2073,18 +2073,18 @@ public static class CosmicTables
                             profileName = profileSetting.Name;
                         }
 
-                        if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), "Gather Profile", $"{item.Id}_{item.SheetInfo.Name}", jobIconSize, 0.5f, 2))
+                        if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), TcLoc.T("Gather Profile"), $"{item.Id}_{item.SheetInfo.Name}", jobIconSize, 0.5f, 2))
                         {
                             ImGui.OpenPopup($"Select Gather Profile");
                         }
                         if (ImGui.IsItemHovered())
                         {
-                            ImGui.SetTooltip("Select gathering profile");
+                            ImGui.SetTooltip(TcLoc.T("Select gathering profile"));
                         }
                         if (ImGui.BeginPopup($"Select Gather Profile"))
                         {
-                            ImGui.Text($"Mission: [{item.Id}] {item.SheetInfo.Name}");
-                            ImGui.Text($"Currently Selected: {profileName}");
+                            ImGui.Text(TcLoc.T($"Mission: [{item.Id}] {item.SheetInfo.Name}"));
+                            ImGui.Text(TcLoc.T($"Currently Selected: {profileName}"));
                             ImGui.Separator();
 
                             foreach (var profile in C.GatherProfiles)
@@ -2106,7 +2106,7 @@ public static class CosmicTables
                 }
                 else
                 {
-                    ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), "Collectable / Auto", $"{item.Id}_{item.SheetInfo.Name}", jobIconSize);
+                    ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), TcLoc.T("Collectable / Auto"), $"{item.Id}_{item.SheetInfo.Name}", jobIconSize);
                 }
             }
             else if (fishProfile)
@@ -2116,42 +2116,42 @@ public static class CosmicTables
                     var job = item.SheetInfo.Jobs.Where(x => CosmicHelper.GatheringJobList.Contains(x)).First();
                     var icon = CosmicHelper.ClassInfoDict[job].JobIcon;
 
-                    if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), "Fishing Profile", $"{item.Id}_{item.SheetInfo.Name}", jobIconSize))
+                    if (ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), TcLoc.T("Fishing Profile"), $"{item.Id}_{item.SheetInfo.Name}", jobIconSize))
                     {
                         ImGui.OpenPopup("Select Fishing Profile");
                     }
                     if (ImGui.BeginPopup("Select Fishing Profile"))
                     {
-                        ImGui.Text($"Fishing profile: {sheetInfo.Name}");
+                        ImGui.Text(TcLoc.T($"Fishing profile: {sheetInfo.Name}"));
                         ImGui.Separator();
                         bool builtInPreset = config.Use_BuildinPreset;
-                        if (ImGui.Checkbox("Use Built In Preset", ref builtInPreset))
+                        if (ImGui.Checkbox(TcLoc.L("Use Built In Preset"), ref builtInPreset))
                         {
                             config.Use_BuildinPreset = builtInPreset;
                             C.Save();
                         }
-                        ImGuiEx.HelpMarker("Having this enabled means it will use the default preset that is included with the plugin for autohook. \n" +
-                                           "If you would like to use one that you already have in autohook, you can un-checkmark this and type the name of it below");
+                        ImGuiEx.HelpMarker(TcLoc.T("Having this enabled means it will use the default preset that is included with the plugin for autohook. \n" +
+                                           "If you would like to use one that you already have in autohook, you can un-checkmark this and type the name of it below"));
                         using (ImRaii.Disabled(builtInPreset))
                         {
                             string presetName = config.AutoHookPresetName;
                             ImGui.SetNextItemWidth(200);
-                            if (ImGui.InputText("Preset Name", ref presetName))
+                            if (ImGui.InputText(TcLoc.L("Preset Name"), ref presetName))
                             {
                                 config.AutoHookPresetName = presetName;
                                 C.SaveDebounced();
                             }
-                            if (ImGui.Button("Try and apply above profile"))
+                            if (ImGui.Button(TcLoc.L("Try and apply above profile")))
                             {
                                 P.AutoHook.SetPreset(presetName);
                             }
                             if (ImGui.IsItemHovered())
                             {
-                                ImGui.SetTooltip("Allows testing to make sure that you have the preset name\n" +
-                                    "typed in correctly. This is *case* specific so");
+                                ImGui.SetTooltip(TcLoc.T("Allows testing to make sure that you have the preset name\n" +
+                                    "typed in correctly. This is *case* specific so"));
                             }
                             ImGui.SameLine();
-                            if (ImGui.Button("Clear Profile"))
+                            if (ImGui.Button(TcLoc.L("Clear Profile")))
                             {
                                 config.AutoHookPresetName = string.Empty;
                                 C.SaveDebounced();
@@ -2187,7 +2187,7 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text($"Average SPM: {sheetInfo.BestSPM.SPM:N2}");
+                    ImGui.Text(TcLoc.T($"Average SPM: {sheetInfo.BestSPM.SPM:N2}"));
                     ImGui.Text($"{sheetInfo.BestSPM.NoteInfo}");
                     ImGui.EndTooltip();
                 }
@@ -2203,7 +2203,7 @@ public static class CosmicTables
                     ImGui.BeginTooltip();
                     if (sheetInfo.SequenceMissions_Next.Count() > 0)
                     {
-                        ImGui.Text("Next Sequence:");
+                        ImGui.Text(TcLoc.T("Next Sequence:"));
                         foreach (var mission in sheetInfo.SequenceMissions_Next)
                         {
                             var seqInfo = CosmicHelper.SheetMissionDict[mission];
@@ -2212,7 +2212,7 @@ public static class CosmicTables
                     }
                     if (sheetInfo.SequenceMissions_Previous.Count() > 0)
                     {
-                        ImGui.Text("Previous Sequence:");
+                        ImGui.Text(TcLoc.T("Previous Sequence:"));
                         foreach (var mission in sheetInfo.SequenceMissions_Previous)
                         {
                             var seqInfo = CosmicHelper.SheetMissionDict[mission];
@@ -2240,7 +2240,7 @@ public static class CosmicTables
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text("The following missions are required to have gold before you can do this one");
+                    ImGui.Text(TcLoc.T("The following missions are required to have gold before you can do this one"));
                     foreach (var mission in sheetInfo.MissionUnlock)
                     {
                         ImGui_Ice.CompletionStatusIcon(CosmicHelper.SheetMissionDict[mission]);

@@ -25,7 +25,7 @@ namespace ICE.Ui
             TitleBarButtons.Add(
                 new()
                 {
-                    ShowTooltip = () => ImGui.SetTooltip("Overlay Settings"),
+                    ShowTooltip = () => ImGui.SetTooltip(TcLoc.T("Overlay Settings")),
                     Icon = FontAwesomeIcon.Cog,
                     IconOffset = new(1, 1),
                     Click = _ => ImGui.OpenPopup("OverlaySettingsPopup")
@@ -67,8 +67,8 @@ namespace ICE.Ui
             {
                 ImGui.TableSetupColumn("##Planets");
                 ImGui.TableSetupColumn("##Icons");
-                ImGui.TableSetupColumn("Current");
-                ImGui.TableSetupColumn("Next");
+                ImGui.TableSetupColumn(TcLoc.L("Current"));
+                ImGui.TableSetupColumn(TcLoc.L("Next"));
 
                 ImGui.TableHeadersRow();
 
@@ -112,7 +112,7 @@ namespace ICE.Ui
             if (ImGui.IsItemHovered())
             {
                 ImGui.BeginTooltip();
-                ImGui.Text("Open ICE");
+                ImGui.Text(TcLoc.T("Open ICE"));
                 ImGui.EndTooltip();
             }
             ImGui.SameLine();
@@ -123,7 +123,7 @@ namespace ICE.Ui
             if (ImGui.IsItemHovered())
             {
                 ImGui.BeginTooltip();
-                ImGui.Text("Change mode");
+                ImGui.Text(TcLoc.T("Change mode"));
                 ImGui.EndTooltip();
             }
             DrawModeSelectPopup("Overlay Mode Select");
@@ -146,7 +146,7 @@ namespace ICE.Ui
                 if (ImGui.IsItemHovered())
                 {
                     ImGui.BeginTooltip();
-                    ImGui.Text(droneActive ? "Stop Drone Finder" : "Run Drone Finder");
+                    ImGui.Text(droneActive ? TcLoc.T("Stop Drone Finder") : TcLoc.T("Run Drone Finder"));
                     ImGui.EndTooltip();
                 }
             }
@@ -179,7 +179,7 @@ namespace ICE.Ui
             if (ImGui.IsItemHovered())
             {
                 ImGui.BeginTooltip();
-                ImGui.Text(running ? "Stop" : "Start");
+                ImGui.Text(running ? TcLoc.T("Stop") : TcLoc.T("Start"));
                 ImGui.EndTooltip();
             }
 
@@ -197,7 +197,7 @@ namespace ICE.Ui
             if (ImGui.IsItemHovered())
             {
                 ImGui.BeginTooltip();
-                ImGui.Text(Mission_Settings.StopAfterCurrent ? "Stop after current mission: ON" : "Stop after current mission: OFF");
+                ImGui.Text(Mission_Settings.StopAfterCurrent ? TcLoc.T("Stop after current mission: ON") : TcLoc.T("Stop after current mission: OFF"));
                 ImGui.EndTooltip();
             }
 
@@ -216,18 +216,18 @@ namespace ICE.Ui
                 {
                     PlayerHelper.GetItemCount(dronebit.boxId, out var count);
 
-                    ImGui.Text($"Dronebox Count: {count:N0}");
+                    ImGui.Text(TcLoc.T($"Dronebox Count: {count:N0}"));
                 }
             }
             else
             {
-                ImGui.Text("No mission");
+                ImGui.Text(TcLoc.T("No mission"));
             }
 #if DEBUG
             if (C.ShowDebugGatherInfo)
             {
-                ImGui.Text($"Total Node: {Mission_Settings.nodeTotal}");
-                ImGui.Text($"Node Counter: {Mission_Settings.nodeCounter}");
+                ImGui.Text(TcLoc.T($"Total Node: {Mission_Settings.nodeTotal}"));
+                ImGui.Text(TcLoc.T($"Node Counter: {Mission_Settings.nodeCounter}"));
             }
 #endif
         }
@@ -300,7 +300,7 @@ namespace ICE.Ui
                             }
                         }
                         ImGui.AlignTextToFramePadding();
-                        ImGui.Text($"[{mission.Key}] {mission.Value.Name} ({mission.Value.TokenItemAmount}x tokens)");
+                        ImGui.Text(TcLoc.T($"[{mission.Key}] {mission.Value.Name} ({mission.Value.TokenItemAmount}x tokens)"));
                     }
                 }
                 if (C.Overlay_WeatherSelected)
@@ -323,9 +323,9 @@ namespace ICE.Ui
                         ImGui.Separator();
                         if (ImGui.BeginTable($"Enabled Mission Table", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders | ImGuiTableFlags.SizingFixedFit))
                         {
-                            ImGui.TableSetupColumn("Icon");
-                            ImGui.TableSetupColumn("Mission");
-                            ImGui.TableSetupColumn("Name");
+                            ImGui.TableSetupColumn(TcLoc.L("Icon"));
+                            ImGui.TableSetupColumn(TcLoc.L("Mission"));
+                            ImGui.TableSetupColumn(TcLoc.L("Name"));
                             foreach (var mission in enabledWeathers)
                             {
                                 var sheetInfo = CosmicHelper.SheetMissionDict[mission];
@@ -451,7 +451,7 @@ namespace ICE.Ui
                         ImGui.SameLine(0, 2);
                         ImGui.Text($"{mission.Value.Name}");
                         var expires = EorzeaHoursUntil(eorzeaTime, (int)mission.Value.EndTime);
-                        ImGui.Text($"Expires in {FormatRealTime(expires)}");
+                        ImGui.Text(TcLoc.T($"Expires in {FormatRealTime(expires)}"));
                         ImGui.EndTooltip();
                     }
                 }
@@ -511,7 +511,7 @@ namespace ICE.Ui
             if (ImGui.IsItemHovered())
             {
                 ImGui.BeginTooltip();
-                ImGui.Text(icon == FontAwesomeIcon.Cloud ? "Weather" : "Timed");
+                ImGui.Text(icon == FontAwesomeIcon.Cloud ? TcLoc.T("Weather") : TcLoc.T("Timed"));
                 ImGui.EndTooltip();
             }
         }
@@ -563,7 +563,7 @@ namespace ICE.Ui
                                 ImGui.AlignTextToFramePadding();
                             }
 
-                            ImGui_Ice.Draw_XPBar(classInfo.Score, 0, 500_000, $"Class Score: {classInfo.Score:N0} / {500_000:N0}");
+                            ImGui_Ice.Draw_XPBar(classInfo.Score, 0, 500_000, TcLoc.T($"Class Score: {classInfo.Score:N0} / {500_000:N0}"));
                         }
                     }
                 }
@@ -579,7 +579,7 @@ namespace ICE.Ui
                             ImGui.AlignTextToFramePadding();
                         }
 
-                        ImGui_Ice.Draw_XPBar(classInfo.Score, 0, 500_000, $"Class Score: {classInfo.Score:N0} / {500_000:N0}");
+                        ImGui_Ice.Draw_XPBar(classInfo.Score, 0, 500_000, TcLoc.T($"Class Score: {classInfo.Score:N0} / {500_000:N0}"));
                     }
                 }
             }
@@ -601,11 +601,11 @@ namespace ICE.Ui
 
                 if (totalCompleted != 11)
                 {
-                    ImGui_Ice.Draw_XPBar(currentTotal, 0, maxScore, label: $"Total: {currentTotal:N0} / {maxScore:N0} [{totalCompleted} / 11]");
+                    ImGui_Ice.Draw_XPBar(currentTotal, 0, maxScore, label: TcLoc.T($"Total: {currentTotal:N0} / {maxScore:N0} [{totalCompleted} / 11]"));
                 }
                 else
                 {
-                    ImGui_Ice.Draw_XPBar(actualTotal, 0, maxScore, label: $"Total Score: {actualTotal:N0}");
+                    ImGui_Ice.Draw_XPBar(actualTotal, 0, maxScore, label: TcLoc.T($"Total Score: {actualTotal:N0}"));
                 }
                 if (ImGui.IsItemHovered())
                 {
@@ -619,7 +619,7 @@ namespace ICE.Ui
                         ImGui.Image(jobImage.JobIcon.GetWrapOrEmpty().Handle, new Vector2(23, 23));
                         ImGui.SameLine();
                         ImGui.AlignTextToFramePadding();
-                        ImGui.Text($"Score: {jobScore:N0}");
+                        ImGui.Text(TcLoc.T($"Score: {jobScore:N0}"));
                     }
 
                     ImGui.EndTooltip();
@@ -638,7 +638,7 @@ namespace ICE.Ui
                         ImGui.AlignTextToFramePadding();
                     }
 
-                    ImGui_Ice.Draw_XPBar(classInfo.Mastery, 0, 500_000, $"Mastery: {classInfo.Mastery:N0} / {500_000:N0}");
+                    ImGui_Ice.Draw_XPBar(classInfo.Mastery, 0, 500_000, TcLoc.T($"Mastery: {classInfo.Mastery:N0} / {500_000:N0}"));
                 }
             }
         }
@@ -661,7 +661,7 @@ namespace ICE.Ui
             {
                 var currentJobId = (uint)Player.Job;
                 var flags = C.Overlay_RelicXpExpanded ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None;
-                var open = ImGui.CollapsingHeader("Relic Tool XP", flags);
+                var open = ImGui.CollapsingHeader(TcLoc.L("Relic Tool XP"), flags);
                 if (open != C.Overlay_RelicXpExpanded)
                 {
                     C.Overlay_RelicXpExpanded = open;
@@ -670,7 +670,7 @@ namespace ICE.Ui
                 if (open)
                 {
                     bool stopWhen = C.StopAtRelicLv;
-                    if (ImGui.Checkbox("Stop At Relic Lv.", ref stopWhen))
+                    if (ImGui.Checkbox(TcLoc.L("Stop At Relic Lv."), ref stopWhen))
                     {
                         C.StopAtRelicLv = stopWhen;
                         C.Save();

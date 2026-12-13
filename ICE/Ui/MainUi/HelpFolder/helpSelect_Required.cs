@@ -13,7 +13,7 @@ namespace ICE.Ui.MainUi.HelpFolder
     {
         public static void Draw()
         {
-            ImGui.TextWrapped("These are a list of the following plugins that are required for the plugin to function. If you don't have these installed, it will not function properly");
+            ImGui.TextWrapped(TcLoc.T("These are a list of the following plugins that are required for the plugin to function. If you don't have these installed, it will not function properly"));
 
             ImGui.Separator();
             ImGuiEx.IconWithText(FontAwesomeIcon.Hammer, "Crafting");
@@ -21,10 +21,10 @@ namespace ICE.Ui.MainUi.HelpFolder
 
             ImGui.Separator();
             ImGuiEx.IconWithText(FontAwesomeIcon.Feather, "Gathering");
-            ImGui.Text("For botanist/miner/fisher");
+            ImGui.Text(TcLoc.T("For botanist/miner/fisher"));
             HasPlugin("https://puni.sh/api/repository/veyn", "vnavmesh");
             ImGui.Dummy(new Vector2(0, 10));
-            ImGui.Text("For fisher only");
+            ImGui.Text(TcLoc.T("For fisher only"));
             HasPlugin("https://love.puni.sh/ment.json", "AutoHook");
 
             ImGui.Separator();
@@ -32,7 +32,7 @@ namespace ICE.Ui.MainUi.HelpFolder
             HasPlugin("https://puni.sh/api/repository/veyn", "vnavmesh");
 
             ImGui.Separator();
-            ImGui.TextWrapped("This isn't required, but highly recommended for leveling up characters. It will auto equip gear from your armory/inventory, and swap it out when running Leveling Grind Mode");
+            ImGui.TextWrapped(TcLoc.T("This isn't required, but highly recommended for leveling up characters. It will auto equip gear from your armory/inventory, and swap it out when running Leveling Grind Mode"));
             ImGuiEx.IconWithText(FontAwesomeIcon.Leaf, "Stylist");
             HasPlugin("https://raw.githubusercontent.com/NightmareXIV/MyDalamudPlugins/main/pluginmaster.json", "Stylist");
         }
@@ -44,13 +44,13 @@ namespace ICE.Ui.MainUi.HelpFolder
             {
                 FontAwesome.Print(EColor.Green, FontAwesome.Check);
                 ImGui.SameLine();
-                ImGui.Text($"{pluginName} Repo is Installed");
+                ImGui.Text(TcLoc.T($"{pluginName} Repo is Installed"));
             }
             else
             {
                 FontAwesome.Print(EColor.Red, FontAwesome.Cross);
                 ImGui.SameLine();
-                if (ImGui.Button($"Install {pluginName} Repo"))
+                if (ImGui.Button(TcLoc.L($"Install {pluginName} Repo")))
                 {
                     DalamudReflector.AddRepo(repo, true);
                     DalamudReflector.SaveDalamudConfig();
@@ -63,7 +63,7 @@ namespace ICE.Ui.MainUi.HelpFolder
             {
                 FontAwesome.Print(EColor.Green, FontAwesome.Check);
                 ImGui.SameLine();
-                ImGui.Text($"{pluginName} is installed");
+                ImGui.Text(TcLoc.T($"{pluginName} is installed"));
             }
             else
             {
@@ -71,7 +71,7 @@ namespace ICE.Ui.MainUi.HelpFolder
                 ImGui.SameLine();
                 using (ImRaii.Disabled(installingPlugin))
                 {
-                    if (ImGui.Button($"Install {pluginName}"))
+                    if (ImGui.Button(TcLoc.L($"Install {pluginName}")))
                     {
                         _ = InstallPlugin(repo, pluginName);
                     }
