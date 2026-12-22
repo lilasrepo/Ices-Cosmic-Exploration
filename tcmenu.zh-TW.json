@@ -1,0 +1,16 @@
+{
+  "project": "ICE",
+  "hook": {
+    "file": "ICE/ICE.cs",
+    "after": "public ICE(IDalamudPluginInterface pi)\n    {",
+    "expr": "pi"
+  },
+  "Punchline": {
+    "en": "The gathering companion that we all needed.",
+    "zh": "我們都需要的採集夥伴。"
+  },
+  "Description": {
+    "en": "A little helper to go gather your heart out.",
+    "zh": "協助你盡情採集的小幫手。"
+  }
+}

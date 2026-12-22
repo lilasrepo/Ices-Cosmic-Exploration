@@ -114,7 +114,6 @@ namespace ICE.Scheduler.Tasks
         }
         public static unsafe bool? Mission_TurninV2()
         {
-            string tag = "[Mission Turnin]";
             var id = CosmicHelper.CurrentLunarMission;
 
             if (id == 0)
@@ -227,7 +226,7 @@ namespace ICE.Scheduler.Tasks
                                 : GenericHelpers.TryGetAddonMaster<WKSRecipeNotebook>("WKSRecipeNotebook", out _) ? "WKSRecipeNotebook addon open"
                                 : Player.IsBusy ? $"Player.IsBusy (occupied={GenericHelpers.IsOccupied()} casting={Player.Object?.IsCasting} moving={Player.IsMoving} animLock={Player.IsAnimationLocked} combat={Svc.Condition[ConditionFlag.InCombat]} territoryLoadState={GameMain.Instance()->TerritoryLoadState})"
                                 : "none -- ReportMission should be firing";
-                            IceLogging.Info($"turn-in guard: {holding}", tag);
+                            IceLogging.Info($"turn-in guard: {holding}", "[Mission Turnin]");
                         }
 
                         if ((uint)Player.Job == 18 && Svc.Condition[ConditionFlag.Gathering])

@@ -15,7 +15,22 @@ namespace ICE;
 
 public sealed partial class ICE
 {
+    /// <summary>
+    /// Builds every sheet-driven dictionary and then applies it to the config. Runs on the calling thread.<br></br>
+    /// Startup uses <see cref="BuildSheetData"/> (background) + <see cref="ApplySheetDataToConfig"/> (game thread) instead.
+    /// </summary>
     public static void DictionaryCreation()
+    {
+        BuildSheetData();
+        ApplySheetDataToConfig();
+    }
+
+    /// <summary>
+    /// Lumina/embedded-resource side of the dictionary build. Never touches <c>C</c> or game memory,
+    /// so it is safe to run off the game thread, as long as nothing reads these dictionaries until it's done
+    /// (the plugin waits on <see cref="IsReady"/>).
+    /// </summary>
+    public static void BuildSheetData()
     {
         var MainMoonSheet = Svc.Data.GetExcelSheet<WKSMissionUnit>();
 
@@ -227,10 +242,9 @@ public sealed partial class ICE
                     // Second item -> Value takes it to Item [Actual sheet we want]
                     var itemSheet = item.Value.Item.Value;
                     var itemId = item.Value.Item.RowId;
-                    Svc.Texture.TryGetFromGameIcon((int)itemSheet.Icon, out var itemIcon);
                     SupplyInfo supplyInfo = new()
                     {
-                        Icon = itemIcon,
+                        Icon = Svc.Texture.GetFromGameIcon((int)itemSheet.Icon),
                         Name = itemSheet.Name.ToString(),
                         Count = count,
                         ItemId = itemId
@@ -753,31 +767,8 @@ public sealed partial class ICE
 
         #region Score Loading
 
+        // Embedded CSV only. The user's ScoreKeeper is layered on top in ApplySheetDataToConfig.
         CosmicHelper.LoadMissionScores();
-
-        foreach (var entry in C.ScoreKeeper)
-        {
-            if (CosmicHelper.SheetMissionDict.TryGetValue(entry.Key, out var missionEntry) && missionEntry.ClassScore == 0)
-                missionEntry.ClassScore = entry.Value;
-        }
-
-        foreach (var entry in CosmicHelper.SheetMissionDict)
-        {
-            var missionId = entry.Key;
-
-            if (CosmicHelper.MissionScoreDict.TryGetValue(missionId, out var score) && score != 0)
-            {
-                entry.Value.ClassScore = score;
-            }
-            else if (C.ScoreKeeper.TryGetValue(missionId, out var storedScore) && storedScore != 0)
-            {
-                entry.Value.ClassScore = storedScore;
-            }
-            else
-            {
-                entry.Value.ClassScore = 0;
-            }
-        }
 
         #endregion
 
@@ -923,30 +914,12 @@ public sealed partial class ICE
 
         }
 
-        EnsureAllMission();
         GatheringUtil.RegisterPresets();
         UpdateCriticalWeather();
         CosmicMoonContent.LogContentSummary();
 
-        #region Config Stuff
-
-        foreach (var mission in C.MissionConfig)
-        {
-            if (C.GatherProfiles == null)
-            {
-                C.GatherProfiles = new Dictionary<int, GatherProfile>();
-            }
-            // IceLogging.Debug($"Checking: {mission.Key}");
-            // IceLogging.Debug($"Profile ID: {mission.Value.GProfileId}");
-            if (!C.GatherProfiles.ContainsKey(mission.Value.GProfileId))
-            {
-                mission.Value.GProfileId = 0;
-            }
-        }
-
         // This is here, merely for the reason of I want a random joke to show up every time they boot up the plugin. I even added some more!
-        var random = new Random();
-        Window_ExternalDetails.jokeId = random.Next(0, Window_ExternalDetails.JokeList.Count-1);
+        Window_ExternalDetails.jokeId = Random.Shared.Next(0, Window_ExternalDetails.JokeList.Count - 1);
 
         var missingFishPresets = 0;
         foreach (var fishPreset in GatheringUtil.FishingPreset)
@@ -967,6 +940,53 @@ public sealed partial class ICE
         if (missingFishPresets > 0)
             IceLogging.Verbose($"[Fishing presets] Skipped {missingFishPresets} preset(s) whose mission has no row "
                 + "on this client (expected: TC has Sinus Ardorum only).", debugOnly: true);
+    }
+
+    /// <summary>
+    /// Config side of the dictionary build. Reads and writes <c>C</c>, so it must run on the game thread,
+    /// after <see cref="BuildSheetData"/> has finished.
+    /// </summary>
+    public static void ApplySheetDataToConfig()
+    {
+        #region Score Loading
+
+        foreach (var entry in CosmicHelper.SheetMissionDict)
+        {
+            var missionId = entry.Key;
+
+            if (CosmicHelper.MissionScoreDict.TryGetValue(missionId, out var score) && score != 0)
+            {
+                entry.Value.ClassScore = score;
+            }
+            else if (C.ScoreKeeper.TryGetValue(missionId, out var storedScore) && storedScore != 0)
+            {
+                entry.Value.ClassScore = storedScore;
+            }
+            else
+            {
+                entry.Value.ClassScore = 0;
+            }
+        }
+
+        #endregion
+
+        EnsureAllMission();
+
+        #region Config Stuff
+
+        foreach (var mission in C.MissionConfig)
+        {
+            if (C.GatherProfiles == null)
+            {
+                C.GatherProfiles = new Dictionary<int, GatherProfile>();
+            }
+            // IceLogging.Debug($"Checking: {mission.Key}");
+            // IceLogging.Debug($"Profile ID: {mission.Value.GProfileId}");
+            if (!C.GatherProfiles.ContainsKey(mission.Value.GProfileId))
+            {
+                mission.Value.GProfileId = 0;
+            }
+        }
 
         // Just a safety check for fishing missions. 
         // If a mission has a preset, and it's not on by default/on the off chance someone turned it off and didn't input a preset name, will auto enable

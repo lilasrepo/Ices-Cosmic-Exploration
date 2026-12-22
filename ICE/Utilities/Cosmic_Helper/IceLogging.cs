@@ -35,7 +35,8 @@ internal static class IceLogging
     }
     public static void Verbose(string message, string prefix = null, bool debugOnly = false)
     {
-        var formattedMessage = FormatMessage(message, prefix);
+        // (Used to build a formatted message here that was never used. GetCallerPrefix walks the stack,
+        // which got expensive with the hundreds of Verbose calls made while loading.)
         if (debugOnly)
         {
 #if DEBUG
@@ -228,7 +229,16 @@ internal static class IceLogging
 
         public static IReadOnlyList<LogEntry> Logs => logs.AsReadOnly();
 
+        // Logging can now happen from the background loader as well as the game thread.
+        private static readonly object logLock = new();
+
         public static void Log(LogLevel level, string message, string? category = null)
+        {
+            lock (logLock)
+                LogUnsafe(level, message, category);
+        }
+
+        private static void LogUnsafe(LogLevel level, string message, string? category)
         {
             var key = $"{level}|{category ?? ""}|{message}";
             var now = DateTime.Now;
@@ -303,8 +313,11 @@ internal static class IceLogging
 
         public static void Clear()
         {
-            logs.Clear();
-            recentLogs.Clear();
+            lock (logLock)
+            {
+                logs.Clear();
+                recentLogs.Clear();
+            }
         }
 
         public static void CopyToClipboard()

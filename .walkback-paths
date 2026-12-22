@@ -26,3 +26,5 @@ ICE/Compat/*
 # -AllowStaleRepublish; the Layer-1 guard firing here is correct, not a mistake to route around.
 # Auto-promoted by plugin_update on 2026-12-12
 ICE/ICE.csproj
+# Auto-promoted by plugin_update on 2026-12-22
+ICE/packages.lock.json
