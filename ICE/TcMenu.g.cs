@@ -9,7 +9,7 @@ internal static class TcMenu
     // property, English fallback, zh-TW
     private static readonly string[][] Texts =
     {
-        new[] { "Punchline", "The gathering companion that we all needed.", "我們都需要的採集夥伴。" },
+        new[] { "Punchline", "The gathering companion that we all needed.", "自動循環宇宙探索的任務。" },
         new[] { "Description", "A little helper to go gather your heart out.", "協助你盡情採集的小幫手。" },
     };
 
