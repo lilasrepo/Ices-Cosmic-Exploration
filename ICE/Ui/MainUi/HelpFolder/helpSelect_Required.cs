@@ -39,6 +39,7 @@ namespace ICE.Ui.MainUi.HelpFolder
 
         public static void HasPlugin(string repo, string pluginName)
         {
+            repo = LilasRepo.Redirect(pluginName, repo);
             bool isInstalled = DalamudReflector.HasRepo($"{repo}");
             if (isInstalled)
             {
